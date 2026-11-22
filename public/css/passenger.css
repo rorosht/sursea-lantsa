@@ -410,7 +410,7 @@ main {
     color: #fff;
     border-radius: 24px;
     padding: 22px 26px;
-    width: 400px;
+    width: 420px;
     max-width: 100%;
     flex-shrink: 0;
 }
@@ -590,7 +590,8 @@ main {
 }
 .wl-banner-head h2 {
     font-family: "Outfit", sans-serif;
-    font-size: 1.5rem;
+    font-size: 1.4rem;
+    line-height: 1.25;
 }
 .wl-banner-grid {
     display: grid;
@@ -599,15 +600,19 @@ main {
 }
 .wl-banner-grid p,
 .capacity p {
-    font-size: 1.05rem;
+    font-size: 1rem;
+    margin-bottom: 4px;
 }
 .wl-banner-bottom {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     margin-top: 14px;
+}
+.capacity {
+    text-align: left;
 }
 .capacity strong {
     font-size: 1.3rem;
@@ -812,10 +817,11 @@ main {
 }
 .ticket-body {
     display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    gap: 16px 12px;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 14px 16px;
     padding: 24px 28px;
     color: #000;
+    align-items: baseline;
 }
 .ticket-body dt {
     font-weight: 600;
@@ -850,165 +856,6 @@ main {
     width: 100%;
     height: 100%;
     display: block;
-}
-
-/* ---------- login / register ---------- */
-.auth-body {
-    font-family: "Poppins", sans-serif;
-}
-.auth-header {
-    background: var(--cream);
-}
-.auth-header-inner {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 18px 56px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-.auth-nav {
-    display: flex;
-    gap: 14px;
-    font-size: 0.9rem;
-    font-weight: 500;
-}
-.auth-wrap {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 36px 56px 60px;
-    display: grid;
-    grid-template-columns: 0.8fr 1.2fr;
-    gap: 56px;
-}
-.auth-side {
-    background: var(--navy);
-    color: #fff;
-    border-radius: 26px;
-    padding: 40px 36px;
-    display: flex;
-    flex-direction: column;
-    min-height: 640px;
-}
-.auth-brand {
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-.auth-side h1 {
-    font-size: 2.3rem;
-    font-weight: 600;
-    line-height: 1.3;
-    margin: 60px 0 36px;
-}
-.auth-text {
-    color: #dbe5ee;
-    font-weight: 300;
-    font-size: 1.05rem;
-}
-.auth-steps {
-    margin-top: 70px;
-    display: grid;
-    gap: 30px;
-    font-weight: 500;
-}
-.auth-steps span {
-    margin-right: 8px;
-}
-.auth-foot {
-    margin-top: auto;
-    color: #dbe5ee;
-    font-weight: 300;
-}
-.auth-card {
-    background: #fff;
-    border-radius: 26px;
-    padding: 44px 40px;
-}
-.auth-card h2 {
-    font-size: 2rem;
-    font-weight: 600;
-}
-.auth-card .muted {
-    margin: 4px 0 18px;
-}
-.label {
-    display: block;
-    font-size: 0.85rem;
-    font-weight: 600;
-    margin-bottom: 8px;
-}
-.role-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    background: var(--cream);
-    padding: 4px;
-    border-radius: 12px;
-    margin-bottom: 22px;
-}
-.role-tabs button {
-    border: none;
-    background: transparent;
-    padding: 11px;
-    border-radius: 10px;
-    font-weight: 600;
-    color: #5b6b7d;
-}
-.role-tabs button.active {
-    background: var(--blue);
-    color: #fff;
-}
-.auth-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 22px;
-}
-.auth-field {
-    margin-bottom: 16px;
-}
-.auth-field label {
-    display: block;
-    font-size: 0.85rem;
-    font-weight: 600;
-    margin-bottom: 6px;
-}
-.auth-field input {
-    width: 100%;
-    padding: 13px 14px;
-    border: 1px solid #c3d0df;
-    border-radius: 10px;
-}
-.forgot {
-    display: block;
-    text-align: right;
-    width: 70%;
-    margin: -4px 0 20px auto;
-    font-size: 0.85rem;
-}
-.small-note {
-    font-size: 0.85rem;
-    margin: 14px 0 18px;
-}
-.auth-card .btn-block {
-    padding: 14px;
-    border-radius: 8px;
-}
-.switch-link {
-    margin-top: 34px;
-    font-weight: 500;
-}
-.switch-link a {
-    margin-left: 6px;
-    text-decoration: underline;
-}
-.demo-box {
-    margin-top: 30px;
-    padding: 14px 16px;
-    background: var(--cream);
-    border-radius: 12px;
-    font-size: 0.8rem;
-    display: grid;
-    gap: 2px;
 }
 
 /* ---------- banner delete alignment (Schedules & Waiting List) ---------- */
@@ -1333,7 +1180,6 @@ main {
     .hero,
     .trip-grid,
     .wl-grid,
-    .auth-wrap,
     .reserve-card,
     .profile-form-grid {
         grid-template-columns: 1fr;
@@ -1409,34 +1255,6 @@ main {
     }
     .add-cargo {
         width: 100%;
-    }
-    .auth-header-inner {
-        padding: 16px 20px;
-    }
-    .auth-wrap {
-        padding: 24px 20px 44px;
-        gap: 24px;
-    }
-    .auth-side {
-        min-height: 0;
-        padding: 28px 24px;
-    }
-    .auth-side h1 {
-        font-size: 1.85rem;
-        margin: 22px 0 14px;
-    }
-    .auth-steps {
-        margin-top: 22px;
-        gap: 14px;
-    }
-    .auth-foot {
-        margin-top: 22px;
-    }
-    .auth-card {
-        padding: 30px 24px;
-    }
-    .auth-grid {
-        grid-template-columns: 1fr;
     }
     .ticket-body {
         grid-template-columns: 1fr;
@@ -1597,24 +1415,6 @@ main {
     .qr {
         width: 126px;
         height: 126px;
-    }
-    .auth-header-inner {
-        padding: 14px 16px;
-        flex-wrap: wrap;
-        gap: 10px;
-    }
-    .auth-wrap {
-        padding: 18px 16px 36px;
-    }
-    .auth-card {
-        padding: 24px 18px;
-        border-radius: 20px;
-    }
-    .auth-card h2 {
-        font-size: 1.6rem;
-    }
-    .forgot {
-        width: 100%;
     }
 }
 

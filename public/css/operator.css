@@ -1,0 +1,38 @@
+/* ---------- operator portal specific styles ---------- */
+.lantsa-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    border: 1px solid #c9d2de;
+    border-radius: 14px;
+    padding: 10px 16px;
+    flex-shrink: 0;
+}
+.lantsa-select small {
+    display: block;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+}
+.lantsa-select strong {
+    font-size: 0.95rem;
+}
+
+.policy-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    cursor: pointer;
+}
+.policy-check input {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--blue);
+}
+
+@media (max-width: 560px) {
+    .lantsa-select {
+        width: 100%;
+    }
+}

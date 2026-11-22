@@ -13,10 +13,11 @@ Route::get('/schedules', [PassengerController::class, 'schedules'])->name('sched
 Route::get('/routes', [PassengerController::class, 'routeList'])->name('routes');
 
 // 2. LOGIN / REGISTER / LOGOUT
+// "throttle:5,1" = max 5 attempts per minute per visitor (stops password guessing).
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.submit');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/register', [AuthController::class, 'register'])->name('register.submit');
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1')->name('register.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // 3. PASSENGER PAGES
@@ -102,9 +103,15 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/', fn () => redirect()->route('admin.dashboard'));
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
 
-    // Operator Approvals & Route Requests
+    // Operator Approvals, PDF File View & Route Requests
     Route::get('/approvals', [AdminController::class, 'approvals'])->name('approvals');
     Route::get('/approvals/{id}', [AdminController::class, 'approvalShow'])->name('approvals.show');
+    Route::get('/approvals/{id}/files/{fileIndex?}', [AdminController::class, 'approvalFiles'])
+        ->whereNumber('fileIndex')
+        ->name('approvals.files');
+    Route::get('/approvals/{id}/file-stream/{fileIndex}', [AdminController::class, 'approvalFileStream'])
+        ->whereNumber('fileIndex')
+        ->name('approvals.file-stream');
     Route::post('/approvals/{id}', [AdminController::class, 'approvalDecide'])->name('approvals.decide');
     Route::post('/approvals/{id}/delete', [AdminController::class, 'approvalDelete'])->name('approvals.delete');
 

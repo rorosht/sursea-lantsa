@@ -3,7 +3,22 @@
 @section('title', 'Log In - SURSEA Lantsa Hub')
 
 @section('content')
-@php $activeRole = old('role', 'passenger'); @endphp
+@php
+    $activeRole = old('role', request('role', 'passenger'));
+    if (! in_array($activeRole, ['passenger', 'operator'], true)) {
+        $activeRole = 'passenger';
+    }
+
+    $buttonLabels = [
+        'passenger' => 'Log in as passenger',
+        'operator' => 'Log in as operator',
+    ];
+
+    $roleHints = [
+        'passenger' => 'Access your reservations, tickets, and trip updates.',
+        'operator' => 'Manage your lantsa trips, manifests, check-ins, and cargo.',
+    ];
+@endphp
 
 <aside class="auth-side">
     <p class="auth-brand">SURSEA LANTSA HUB</p>
@@ -47,12 +62,12 @@
 
         <div class="auth-field">
             <label for="username">Username or email</label>
-            <input type="text" id="username" name="username" value="{{ old('username', 'Robert') }}" placeholder="Enter username or email" required>
+            <input type="text" id="username" name="username" value="{{ old('username') }}" placeholder="Enter username or email" required>
         </div>
 
         <div class="auth-field">
             <label for="password">Password</label>
-            <input type="password" id="password" name="password" value="password" placeholder="••••••••••••" required>
+            <input type="password" id="password" name="password" placeholder="••••••••••••" required>
         </div>
 
         <a href="#" class="forgot">Forgot password?</a>
@@ -61,20 +76,18 @@
             type="submit"
             id="submitBtn"
             class="btn btn-blue btn-block"
-            data-passenger-text="Log in as passenger"
-            data-operator-text="Log in as operator"
-        >{{ $activeRole === 'operator' ? 'Log in as operator' : 'Log in as passenger' }}</button>
+            data-passenger-text="{{ $buttonLabels['passenger'] }}"
+            data-operator-text="{{ $buttonLabels['operator'] }}"
+        >{{ $buttonLabels[$activeRole] }}</button>
 
         <p
             class="muted small-note"
             id="roleHint"
-            data-passenger-text="Access your reservations, tickets, and trip updates."
-            data-operator-text="Manage your lantsa trips, manifests, check-ins, and cargo."
-        >{{ $activeRole === 'operator' ? 'Manage your lantsa trips, manifests, check-ins, and cargo.' : 'Access your reservations, tickets, and trip updates.' }}</p>
+            data-passenger-text="{{ $roleHints['passenger'] }}"
+            data-operator-text="{{ $roleHints['operator'] }}"
+        >{{ $roleHints[$activeRole] }}</p>
     </form>
 
     <p class="switch-link">Don’t have an account? <a href="{{ route('register') }}">Register</a></p>
-
 </section>
 @endsection
-

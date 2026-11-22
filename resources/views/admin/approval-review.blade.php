@@ -10,7 +10,7 @@
 
 <div class="review-title">
     <h1>Review operator</h1>
-    <span class="badge {{ \App\Support\SampleData::badge($app['status']) }}">
+    <span class="badge {{ \App\Http\Controllers\Controller::badge($app['status']) }}">
         {{ $app['status'] === 'Pending' ? 'Pending approval' : $app['status'] }}
     </span>
 </div>
@@ -45,32 +45,29 @@
         </section>
 
         <section class="box">
-            <h2 class="with-icon">@include('partials.icon', ['name' => 'ship']) Lantsa &amp; requested route</h2>
-            <div class="white-card" style="margin-bottom: 0;">
-                <h3>{{ $app['lantsa'] }}</h3>
-                <p class="muted">{{ $app['seats'] }} passenger seats · {{ $app['service'] }}</p>
-                <strong>{{ $app['route'] }}</strong>
-            </div>
-        </section>
-
-        <section class="box">
             <div class="box-head">
                 <h2>Submitted documents</h2>
-                <span class="badge green">3 of 3 verified</span>
+                <span class="badge {{ count($documents) >= 3 ? 'green' : 'amber' }}">
+                    {{ count($documents) }} of 3 {{ $app['status'] === 'Approved' ? 'verified' : 'uploaded' }}
+                </span>
             </div>
             <div class="doc-list">
-                @foreach($documents as $doc)
+                @forelse($documents as $idx => $doc)
                     <div class="doc-item">
                         <span class="doc-icon">@include('partials.icon', ['name' => 'file'])</span>
                         <div>
-                            <strong>{{ $doc[0] }}</strong>
-                            <small>{{ $doc[1] }}</small>
+                            <strong>{{ $doc['name'] }}</strong>
+                            <small>{{ $doc['type'] ?? 'PDF' }} · {{ $doc['size'] ?? '' }}</small>
                         </div>
-                        <a href="#docPreviewModal" class="doc-view" data-doc-preview="{{ $doc[0] }} ({{ $doc[1] }}) - {{ $app['business'] }}">
+                        <a href="{{ route('admin.approvals.files', [$app['id'], $idx]) }}" class="doc-view">
                             View @include('partials.icon', ['name' => 'external'])
                         </a>
                     </div>
-                @endforeach
+                @empty
+                    <div class="white-card" style="margin-bottom: 0;">
+                        <p class="muted">No PDF files were uploaded with this application.</p>
+                    </div>
+                @endforelse
             </div>
         </section>
     </div>
@@ -91,11 +88,11 @@
             </label>
             <label class="check-line">
                 <input type="checkbox" name="checks[]" value="vessel" checked>
-                Vessel documents verified
+                Vessel PDF documents verified
             </label>
 
-            <label class="note-label" for="note">Internal note (optional)</label>
-            <textarea id="note" name="note" rows="3" placeholder="Add a note for the admin team...">{{ session('decision_notes.'.$app['id']) }}</textarea>
+            <label class="note-label" for="note">Internal note / rejection reason (optional)</label>
+            <textarea id="note" name="note" rows="3" placeholder="Add a note or reason for the operator...">{{ $app['decision_note'] ?? '' }}</textarea>
 
             <button type="submit" name="decision" value="Approved" id="approveBtn" class="btn btn-blue btn-block">
                 @include('partials.icon', ['name' => 'check']) Approve operator
@@ -107,13 +104,13 @@
                 @include('partials.icon', ['name' => 'x']) Reject application
             </button>
 
-            <p class="small-note">Your decision will notify the operator.</p>
+            <p class="small-note">If rejected, the operator will see a rejection error message when trying to log in.</p>
         </form>
 
         <form method="POST" action="{{ route('admin.approvals.delete', $app['id']) }}" class="box" onsubmit="return confirm('Delete this operator application permanently?');">
             @csrf
             <h2>Remove application</h2>
-            <p class="subtitle" style="margin-bottom: 12px;">Delete rejected, duplicate, or invalid operator applications from the queue.</p>
+            <p class="subtitle" style="margin-bottom: 12px;">Delete rejected, duplicate, or invalid operator applications from the database.</p>
             <button type="submit" class="btn btn-danger-outline btn-block">
                 @include('partials.icon', ['name' => 'trash']) Delete application
             </button>
@@ -127,12 +124,12 @@
                     <small>{{ $app['submitted'] }}</small>
                 </div>
                 <div>
-                    <strong>Documents verified</strong>
-                    <small>Today, 09:05</small>
+                    <strong>PDF documents uploaded</strong>
+                    <small>{{ count($documents) }} file(s)</small>
                 </div>
                 <div>
                     <strong>{{ $app['status'] === 'Pending' ? 'Awaiting admin decision' : 'Decision: '.$app['status'] }}</strong>
-                    <small>Now</small>
+                    <small>Current status</small>
                 </div>
             </div>
         </section>

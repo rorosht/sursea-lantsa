@@ -5,16 +5,18 @@
 
 @section('content')
 @php
-    $trips = \App\Support\SampleData::tripScheduleRecords();
-    $manifests = \App\Support\SampleData::manifestRecords();
-    $cargos = \App\Support\SampleData::cargoRecords();
+    $lantsa = session('user')['lantsa'] ?? null;
+    $trips = \App\Http\Controllers\Controller::tripScheduleRecords($lantsa);
+    $manifests = \App\Http\Controllers\Controller::manifestRecords($lantsa);
+    $cargos = \App\Http\Controllers\Controller::cargoRecords($lantsa);
 
-    $totalPassengers = 140;
-    $passengerRevenue = 21000;
-    $totalCargoItems = 29;
-    $totalCargoCapacity = 120;
-    $cargoRevenue = 725;
+    $totalPassengers = array_sum(array_column($manifests, 'passengers'));
+    $passengerRevenue = $totalPassengers * 150;
+    $totalCargoItems = array_sum(array_column($cargos, 'qty'));
+    $totalCargoCapacity = max(0, count($trips) * 20);
+    $cargoRevenue = array_sum(array_map(fn ($c) => (int) ($c['fee'] ?? (($c['qty'] ?? 0) * 25)), $cargos));
     $grossRevenue = $passengerRevenue + $cargoRevenue;
+    $totalSeatCap = array_sum(array_column($trips, 'capacity'));
 @endphp
 
 <div class="page-head">
@@ -84,33 +86,34 @@
                 </tr>
             </thead>
             <tbody>
-                @php
-                    $tripRevenueRows = [
-                        ['06:00 AM', 'Surigao City → Dinagat', '40 / 40', 6000, '8 / 20', 200, 'Completed'],
-                        ['08:00 AM', 'Surigao City → Cabungaan', '38 / 40', 5700, '7 / 20', 175, 'Completed'],
-                        ['10:00 AM', 'Surigao City → Dinagat', '35 / 40', 5250, '6 / 20', 150, 'On Going'],
-                        ['12:00 PM', 'Surigao City → Cagdianao', '12 / 40', 1800, '4 / 20', 100, 'Boarding'],
-                        ['01:30 PM', 'Surigao City → Del Carmen', '10 / 40', 1500, '2 / 20', 50, 'Available'],
-                        ['03:00 PM', 'Dinagat → Surigao City', '5 / 40', 750, '2 / 20', 50, 'Scheduled'],
-                    ];
-                @endphp
-                @foreach($tripRevenueRows as $tr)
+                @forelse($trips as $t)
+                    @php
+                        $pax = (int) ($t['reserved'] ?? 0);
+                        $cap = (int) ($t['capacity'] ?? 40);
+                        $paxRev = $pax * 150;
+                        $cItems = (int) ($t['cargo_count'] ?? 0);
+                        $cRev = $cItems * 25;
+                    @endphp
                     <tr>
-                        <td><strong>{{ $tr[0] }}</strong></td>
-                        <td><strong>{{ $tr[1] }}</strong></td>
-                        <td>{{ $tr[2] }}</td>
-                        <td>₱{{ number_format($tr[3]) }}</td>
-                        <td>{{ $tr[4] }}</td>
-                        <td>₱{{ number_format($tr[5]) }}</td>
-                        <td><strong>₱{{ number_format($tr[3] + $tr[5]) }}</strong></td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($tr[6]) }}">{{ $tr[6] }}</span></td>
+                        <td><strong>{{ $t['departure'] }}</strong></td>
+                        <td><strong>{{ $t['route'] }}</strong></td>
+                        <td>{{ $pax }} / {{ $cap }}</td>
+                        <td>₱{{ number_format($paxRev) }}</td>
+                        <td>{{ $cItems }} / 20</td>
+                        <td>₱{{ number_format($cRev) }}</td>
+                        <td><strong>₱{{ number_format($paxRev + $cRev) }}</strong></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($t['op_status'] ?? $t['status']) }}">{{ $t['op_status'] ?? $t['status'] }}</span></td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="8" class="muted">No trips recorded yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="2">TOTAL (6 TRIPS)</td>
-                    <td>{{ $totalPassengers }} / 240 seats</td>
+                    <td colspan="2">TOTAL ({{ count($trips) }} TRIPS)</td>
+                    <td>{{ $totalPassengers }} / {{ $totalSeatCap }} seats</td>
                     <td>₱{{ number_format($passengerRevenue) }}</td>
                     <td>{{ $totalCargoItems }} / {{ $totalCargoCapacity }} items</td>
                     <td>₱{{ number_format($cargoRevenue) }}</td>
@@ -170,7 +173,7 @@
                         <td>{{ $m['route'] }}</td>
                         <td>{{ $m['passengers'] }} pax · {{ $m['cargo_desc'] ?? 'No cargo' }}</td>
                         <td><strong>₱{{ $m['total'] }}</strong></td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($m['status']) }}">{{ $m['status'] }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($m['status']) }}">{{ $m['status'] }}</span></td>
                     </tr>
                 @endforeach
                 @foreach($cargos as $c)
@@ -185,7 +188,7 @@
                         <td>{{ $c['route'] }}</td>
                         <td>{{ $c['qty'] }} items ({{ $c['items'] }})</td>
                         <td><strong>₱{{ $c['fee'] ?? ($c['qty'] * 25) }}</strong></td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($c['status']) }}">{{ $c['status'] }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($c['status']) }}">{{ $c['status'] }}</span></td>
                     </tr>
                 @endforeach
             </tbody>

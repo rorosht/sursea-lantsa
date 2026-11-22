@@ -15,13 +15,18 @@
     </a>
 </div>
 
+@php
+    $totalPax = array_sum(array_column($manifests, 'passengers'));
+    $checkedInPax = array_sum(array_map(fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0, $manifests));
+    $reservedPax = max(0, $totalPax - $checkedInPax);
+@endphp
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <div class="stat-top">
             <p class="stat-label">Passengers</p>
             @include('partials.icon', ['name' => 'users'])
         </div>
-        <p class="stat-number">140</p>
+        <p class="stat-number">{{ $totalPax }}</p>
         <p class="stat-note">Across today’s trips</p>
     </div>
     <div class="stat-card">
@@ -29,7 +34,7 @@
             <p class="stat-label">Checked in</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">96</p>
+        <p class="stat-number">{{ $checkedInPax }}</p>
         <p class="stat-note">Ready to board</p>
     </div>
     <div class="stat-card">
@@ -37,7 +42,7 @@
             <p class="stat-label">Reserved</p>
             @include('partials.icon', ['name' => 'ticket'])
         </div>
-        <p class="stat-number">44</p>
+        <p class="stat-number">{{ $reservedPax }}</p>
         <p class="stat-note">Not yet checked in</p>
     </div>
 </div>
@@ -72,7 +77,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($manifests as $row)
+                @forelse($manifests as $row)
                     <tr>
                         <td><strong>{{ $row['ref'] }}</strong></td>
                         <td><strong>{{ $row['name'] }}</strong></td>
@@ -87,7 +92,7 @@
                             @endif
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($row['status']) }}">{{ $row['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -107,12 +112,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="8" class="muted">No passengers on the manifest yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($manifests) }} passengers · Example data</p>
+    <p class="table-note">Showing {{ count($manifests) }} passengers</p>
 </section>
 
 @include('partials.panel-ticket-modal')

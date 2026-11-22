@@ -1,5 +1,3 @@
-
-
 // 1. Search box + status filter for tables
 var searchInput = document.getElementById("tableSearch");
 var statusSelect = document.getElementById("tableStatus");
@@ -34,7 +32,7 @@ if (statusSelect) {
     statusSelect.addEventListener("change", filterTable);
 }
 
-// 2. Notifications: "Mark all as read"--
+// 2. Notifications: "Mark all as read"
 var markReadButton = document.getElementById("markAllRead");
 
 if (markReadButton) {
@@ -54,29 +52,7 @@ if (markReadButton) {
     });
 }
 
-
-// 3. Review operator: "Approve" works only when all 3 checks are ticked
-var checkBoxes = document.querySelectorAll('input[name="checks[]"]');
-var approveButton = document.getElementById("approveBtn");
-
-function updateApproveButton() {
-    var allChecked = true;
-    checkBoxes.forEach(function (box) {
-        if (!box.checked) {
-            allChecked = false;
-        }
-    });
-    approveButton.disabled = !allChecked;
-}
-
-if (approveButton && checkBoxes.length > 0) {
-    checkBoxes.forEach(function (box) {
-        box.addEventListener("change", updateApproveButton);
-    });
-    updateApproveButton();
-}
-
-// 4. Toggle collapsible form boxes (Schedule crossing, Add passenger, Log cargo)
+// 3. Toggle collapsible form boxes (Schedule crossing, Add passenger, Log cargo)
 document.querySelectorAll("[data-toggle-box]").forEach(function (btn) {
     btn.addEventListener("click", function () {
         var box = document.getElementById(btn.dataset.toggleBox);
@@ -92,68 +68,7 @@ document.querySelectorAll("[data-toggle-box]").forEach(function (btn) {
     });
 });
 
-// 5. QR Ticket preview modal for Manifest, Check-in, and Cargo
-function drawPanelQr(box, codeText) {
-    var size = 25;
-    var code = codeText || "0000-00001";
-    var seed = 1;
-    for (var i = 0; i < code.length; i++) {
-        seed = (seed * 31 + code.charCodeAt(i)) % 2147483647;
-    }
-    function nextRandom() {
-        seed = (seed * 48271) % 2147483647;
-        return seed;
-    }
-    function finderCell(x, y) {
-        var corners = [
-            [0, 0],
-            [size - 7, 0],
-            [0, size - 7],
-        ];
-        for (var c = 0; c < corners.length; c++) {
-            var dx = x - corners[c][0];
-            var dy = y - corners[c][1];
-            if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) {
-                if (dx < 0 || dx > 6 || dy < 0 || dy > 6) {
-                    return "white";
-                }
-                var ring = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-                var center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-                return ring || center ? "black" : "white";
-            }
-        }
-        return null;
-    }
-
-    var squares = "";
-    for (var y = 0; y < size; y++) {
-        for (var x = 0; x < size; x++) {
-            var finder = finderCell(x, y);
-            var black =
-                finder === null ? nextRandom() % 2 === 0 : finder === "black";
-            if (black) {
-                squares +=
-                    '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>';
-            }
-        }
-    }
-
-    box.innerHTML =
-        '<svg viewBox="0 0 ' +
-        size +
-        " " +
-        size +
-        '" shape-rendering="crispEdges" fill="#000">' +
-        squares +
-        "</svg>";
-}
-
-function escapeHtml(text) {
-    var div = document.createElement("div");
-    div.textContent = text || "";
-    return div.innerHTML;
-}
-
+// 4. QR Ticket preview modal for Manifest, Check-in, and Cargo
 var ticketModal = document.getElementById("panelTicketModal");
 
 document.querySelectorAll("[data-preview-ticket]").forEach(function (button) {
@@ -203,36 +118,7 @@ document.querySelectorAll("[data-preview-ticket]").forEach(function (button) {
     });
 });
 
-document.querySelectorAll(".modal").forEach(function (modal) {
-    modal.querySelectorAll("[data-close-modal]").forEach(function (closeBtn) {
-        closeBtn.addEventListener("click", function () {
-            modal.classList.remove("open");
-        });
-    });
-    modal.addEventListener("click", function (event) {
-        if (event.target === modal) {
-            modal.classList.remove("open");
-        }
-    });
-});
-
-document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") {
-        document.querySelectorAll(".modal.open").forEach(function (modal) {
-            modal.classList.remove("open");
-        });
-    }
-});
-
-// 6. Document preview in Operator Approval Review
-document.querySelectorAll("[data-doc-preview]").forEach(function (link) {
-    link.addEventListener("click", function (event) {
-        event.preventDefault();
-        alert("Verified Document Preview:\n" + link.dataset.docPreview + "\n\nStatus: Verified by SURSEA Maritime Compliance");
-    });
-});
-
-// 7. Dynamic Cargo Rows (Operator Cargo & Admin Cargo)-
+// 5. Dynamic Cargo Rows (Operator Cargo & Admin Cargo)
 var panelCargoRows = document.getElementById("cargoRows");
 var panelCargoTemplate = document.getElementById("cargoTemplate");
 var panelAddCargoBtn = document.getElementById("addCargo");
@@ -259,7 +145,7 @@ if (panelCargoRows && panelCargoTemplate && panelAddCargoBtn) {
     updatePanelTrashButtons();
 }
 
-// 8. QR Ticket Scanner (Operator Check-in & Admin Manifest)
+// 6. QR Ticket Scanner (Operator Check-in & Admin Manifest)
 var qrStream = null;
 var startQrCamBtn = document.getElementById("startQrCamBtn");
 var stopQrCamBtn = document.getElementById("stopQrCamBtn");
@@ -394,71 +280,7 @@ if (qrImageInput) {
     });
 }
 
-// 9. Operator Edit Route / Edit Trip / Set Cargo Amount / Edit Cargo
-document.querySelectorAll("[data-edit-op-route]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-        var box = document.getElementById("editOperatorRouteBox");
-        if (!box) return;
-        document.getElementById("edit_route_id").value = btn.dataset.id || "";
-        document.getElementById("edit_route_name").value = btn.dataset.route || "";
-        document.getElementById("edit_route_port").value = btn.dataset.port || "";
-        document.getElementById("edit_route_fare").value = btn.dataset.fare || "";
-        document.getElementById("edit_route_cargo_fee").value = btn.dataset.cargoFee || "";
-        document.getElementById("edit_route_type").value = btn.dataset.type || "Passenger & Cargo";
-        document.getElementById("edit_route_status").value = btn.dataset.status || "Active";
-        box.classList.remove("hidden");
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-});
-
-document.querySelectorAll("[data-edit-op-trip]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-        var box = document.getElementById("opEditTripBox");
-        if (!box) return;
-        document.getElementById("edit_trip_id").value = btn.dataset.id || "";
-        document.getElementById("edit_trip_route").value = btn.dataset.route || "";
-        document.getElementById("edit_trip_port").value = btn.dataset.port || "";
-        document.getElementById("edit_trip_departure").value = btn.dataset.departure || "";
-        document.getElementById("edit_trip_capacity").value = btn.dataset.capacity || "40";
-        document.getElementById("edit_trip_reserved").value = btn.dataset.reserved || "0";
-        document.getElementById("edit_trip_status").value = btn.dataset.status || "Available";
-        box.classList.remove("hidden");
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-});
-
-document.querySelectorAll("[data-set-cargo-amount]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-        var box = document.getElementById("opSetAmountCargoBox");
-        if (!box) return;
-        document.getElementById("amount_cargo_ref").value = btn.dataset.ref || "";
-        document.getElementById("amount_cargo_display").value =
-            (btn.dataset.ref || "") + " · " + (btn.dataset.sender || "");
-        document.getElementById("amount_cargo_fee").value = btn.dataset.fee || "50";
-        box.classList.remove("hidden");
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-});
-
-document.querySelectorAll("[data-edit-op-cargo]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-        var box = document.getElementById("opEditCargoBox");
-        if (!box) return;
-        document.getElementById("edit_cargo_ref").value = btn.dataset.ref || "";
-        document.getElementById("edit_cargo_sender").value = btn.dataset.sender || "";
-        document.getElementById("edit_cargo_sender_contact").value = btn.dataset.senderContact || "";
-        document.getElementById("edit_cargo_receiver").value = btn.dataset.receiver || "";
-        document.getElementById("edit_cargo_receiver_contact").value = btn.dataset.receiverContact || "";
-        document.getElementById("edit_cargo_items").value = btn.dataset.items || "";
-        document.getElementById("edit_cargo_qty").value = btn.dataset.qty || "1";
-        document.getElementById("edit_cargo_fee").value = btn.dataset.fee || "25";
-        document.getElementById("edit_cargo_status").value = btn.dataset.status || "Pending";
-        box.classList.remove("hidden");
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-});
-
-// 10. Clickable Notification Rows (Admin & Operator)
+// 7. Clickable Notification Rows (Admin & Operator)
 document.querySelectorAll(".clickable-notif-row[data-href]").forEach(function (row) {
     row.addEventListener("click", function (event) {
         if (event.target.closest("button, a, form")) {
@@ -468,7 +290,7 @@ document.querySelectorAll(".clickable-notif-row[data-href]").forEach(function (r
     });
 });
 
-// 11. Module Switcher Tabs (Operator Profile, Admin Profile, Settings)
+// 8. Module Switcher Tabs (Operator Profile, Admin Profile, Settings)
 var panelTabs = document.querySelectorAll("[data-panel-tab]");
 
 panelTabs.forEach(function (tab) {
@@ -483,7 +305,7 @@ panelTabs.forEach(function (tab) {
     });
 });
 
-// 12. Responsive Mobile Sidebar Drawer (Admin & Operator)
+// 9. Responsive Mobile Sidebar Drawer (Admin & Operator)
 var sidebarToggleBtn = document.getElementById("sidebarToggle");
 var sidebarCloseBtn = document.getElementById("sidebarClose");
 var sidebarBackdropEl = document.getElementById("sidebarBackdrop");

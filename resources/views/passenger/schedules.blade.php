@@ -17,7 +17,7 @@
         @if($isPassenger && $reservation)
             <div class="reserve-banner">
                 <p>Reservation Schedule</p>
-                <h2>{{ $reservation['trip']['from'] }} → {{ $reservation['trip']['to'] }}</h2>
+                <h3>{{ $reservation['trip']['from'] }} → {{ $reservation['trip']['to'] }}</h3>
                 <p class="banner-label">Departure Time</p>
                 <div class="banner-bottom">
                     <strong>@include('partials.icon', ['name' => 'clock']) {{ $reservation['trip']['departure'] }}</strong>
@@ -26,6 +26,14 @@
             </div>
         @endif
     </div>
+
+    @if($errors->any())
+        <div class="alert error-box wide">
+            @foreach($errors->all() as $message)
+                <div>{{ $message }}</div>
+            @endforeach
+        </div>
+    @endif
 
     {{-- Search bar --}}
     <form class="filter-bar" method="GET" action="{{ route('schedules') }}">
@@ -65,7 +73,7 @@
                         @if($trip['departed'])
                             <span class="badge solid blue">Departed</span>
                         @endif
-                        <span class="badge solid {{ \App\Support\SampleData::badge($trip['status']) }}">{{ $trip['status'] }}</span>
+                        <span class="badge solid {{ \App\Http\Controllers\Controller::badge($trip['status']) }}">{{ $trip['status'] }}</span>
                     </div>
                 </div>
                 <p class="trip-sub">{{ $trip['lantsa'] }} · Today</p>
@@ -96,4 +104,6 @@
 @if($isPassenger && $reservation)
     @include('partials.ticket', ['ticket' => $reservation, 'open' => false])
 @endif
+
+@include('partials.footer')
 @endsection

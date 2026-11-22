@@ -14,7 +14,7 @@
 @php
     $user = session('user');
     $isPassenger = $user && $user['role'] === 'passenger';
-    $notifications = $isPassenger ? \App\Support\SampleData::passengerNotifications() : [];
+    $notifications = $isPassenger ? \App\Http\Controllers\Controller::passengerNotifications() : [];
     $unreadCount = count(array_filter($notifications, fn ($n) => $n['status'] === 'Unread'));
 @endphp
 
@@ -57,7 +57,7 @@
                                 <a href="{{ $notif['url'] }}" class="notif-drop-item {{ $notif['status'] === 'Unread' ? 'unread' : '' }}">
                                     <div class="notif-drop-top">
                                         <strong>{{ $notif['title'] }}</strong>
-                                        <span class="badge {{ \App\Support\SampleData::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                                        <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
                                     </div>
                                     <p>{{ $notif['detail'] }}</p>
                                     <small>{{ $notif['time'] }} · {{ $notif['action_label'] }} →</small>
@@ -121,7 +121,7 @@
                 </div>
             @elseif($user)
                 {{-- An operator or admin is looking at the public pages --}}
-                <a href="{{ url(\App\Support\SampleData::homeFor($user['role'])) }}" class="btn btn-dark">Go to portal</a>
+                <a href="{{ url(\App\Http\Controllers\Controller::homeFor($user['role'])) }}" class="btn btn-dark">Go to portal</a>
             @else
                 <a href="{{ route('login') }}" class="btn btn-dark login-btn">login</a>
             @endif

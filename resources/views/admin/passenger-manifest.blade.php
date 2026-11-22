@@ -33,7 +33,7 @@
             <p class="stat-label">Checked in</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">{{ max(624, $checkedInCount) }}</p>
+        <p class="stat-number">{{ $checkedInCount }}</p>
         <p class="stat-note">Verified &amp; ready to board</p>
     </div>
     <div class="stat-card">
@@ -41,7 +41,7 @@
             <p class="stat-label">Reserved</p>
             @include('partials.icon', ['name' => 'ticket'])
         </div>
-        <p class="stat-number">{{ max(88, $reservedCount) }}</p>
+        <p class="stat-number">{{ $reservedCount }}</p>
         <p class="stat-note">Waiting to check in</p>
     </div>
     <div class="stat-card">
@@ -49,7 +49,7 @@
             <p class="stat-label">On waiting list</p>
             @include('partials.icon', ['name' => 'waiting'])
         </div>
-        <p class="stat-number">{{ max(9, $waitingCount) }}</p>
+        <p class="stat-number">{{ $waitingCount }}</p>
         <p class="stat-note">Passengers in queue</p>
     </div>
     <div class="stat-card">
@@ -57,7 +57,7 @@
             <p class="stat-label">Total passengers</p>
             @include('partials.icon', ['name' => 'users'])
         </div>
-        <p class="stat-number">{{ 624 + 88 + count($manifests) }}</p>
+        <p class="stat-number">{{ array_sum(array_column($manifests, 'passengers')) }}</p>
         <p class="stat-note">Across today’s crossings</p>
     </div>
 </div>
@@ -171,7 +171,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($manifests as $row)
+                @forelse($manifests as $row)
                     <tr>
                         <td><strong>{{ $row['ref'] }}</strong></td>
                         <td>
@@ -197,7 +197,7 @@
                             @endif
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($row['status']) }}">{{ $row['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -238,12 +238,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="8" class="muted">No passenger manifest entries yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($manifests) }} passengers · Example data</p>
+    <p class="table-note">Showing {{ count($manifests) }} records</p>
 </section>
 
 <section class="box cream">

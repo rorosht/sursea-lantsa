@@ -16,7 +16,7 @@
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <p class="stat-label">Active operators</p>
-        <p class="stat-number">24</p>
+        <p class="stat-number">{{ count(array_filter($operators, fn ($o) => $o['status'] === 'Active')) }}</p>
         <p class="stat-note">Approved businesses</p>
     </div>
     <div class="stat-card">
@@ -26,7 +26,7 @@
     </div>
     <div class="stat-card">
         <p class="stat-label">Registered vessels</p>
-        <p class="stat-number">32</p>
+        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
         <p class="stat-note">Across all operators</p>
     </div>
 </div>
@@ -59,13 +59,13 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($operators as $op)
+                @forelse($operators as $op)
                     <tr>
                         <td><strong>{{ $op['business'] }}</strong></td>
                         <td>{{ $op['vessel'] }}</td>
                         <td>{{ $op['route'] }}</td>
                         <td>
-                            <span class="badge plain {{ \App\Support\SampleData::badge($op['status']) }}">{{ $op['status'] }}</span>
+                            <span class="badge plain {{ \App\Http\Controllers\Controller::badge($op['status']) }}">{{ $op['status'] }}</span>
                         </td>
                         <td>
                             <a href="{{ $op['link'] }}" class="btn btn-outline btn-sm">
@@ -73,12 +73,16 @@
                             </a>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="5" class="muted">No operators registered yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($operators) }} businesses · Example data</p>
+    <p class="table-note">Showing {{ count($operators) }} businesses</p>
 </section>
 @endsection
 

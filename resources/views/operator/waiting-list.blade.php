@@ -23,7 +23,7 @@
             <p class="stat-label">In queue</p>
             @include('partials.icon', ['name' => 'waiting'])
         </div>
-        <p class="stat-number">{{ max(9, $waitingCount) }}</p>
+        <p class="stat-number">{{ $waitingCount }}</p>
         <p class="stat-note">Passengers waiting</p>
     </div>
     <div class="stat-card">
@@ -31,7 +31,7 @@
             <p class="stat-label">Moved to seat</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">{{ max(3, $movedCount) }}</p>
+        <p class="stat-number">{{ $movedCount }}</p>
         <p class="stat-note">Seat became available</p>
     </div>
     <div class="stat-card">
@@ -39,7 +39,7 @@
             <p class="stat-label">Full trips</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">2</p>
+        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::tripScheduleRecords(session('user')['lantsa'] ?? null), fn ($t) => ($t['seats_left'] ?? '') === 'Full')) }}</p>
         <p class="stat-note">With an active waiting list</p>
     </div>
 </div>
@@ -70,7 +70,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($waitlist as $row)
+                @forelse($waitlist as $row)
                     <tr>
                         <td><strong>#{{ $row['position'] }}</strong></td>
                         <td>
@@ -81,7 +81,7 @@
                         <td>{{ $row['route'] }}</td>
                         <td><strong>{{ $row['passengers'] }}</strong></td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($row['status']) }}">{{ $row['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -103,11 +103,15 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="6" class="muted">No passengers on the waiting list.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($waitlist) }} passengers · Example data</p>
+    <p class="table-note">Showing {{ count($waitlist) }} passengers</p>
 </section>
 @endsection

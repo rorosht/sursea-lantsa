@@ -1,3 +1,12 @@
+@php
+    // This one layout is used by BOTH the admin portal and the operator portal.
+    $user = session('user');
+    $isAdmin = ($user['role'] ?? '') === 'admin';
+    $menu = \App\Http\Controllers\Controller::menu($user['role']);
+    $homeUrl = url($isAdmin ? 'admin/dashboard' : 'operator/dashboard');
+    $notifs = $isAdmin ? \App\Http\Controllers\Controller::adminNotifications() : \App\Http\Controllers\Controller::operatorNotifications();
+    $unreadCount = count(array_filter($notifs, fn ($n) => $n['status'] === 'Unread'));
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,17 +18,13 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/base.css') }}?v={{ filemtime(public_path('css/base.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/panel.css') }}?v={{ filemtime(public_path('css/panel.css')) }}">
+    @if($isAdmin)
+        <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}">
+    @else
+        <link rel="stylesheet" href="{{ asset('css/operator.css') }}?v={{ filemtime(public_path('css/operator.css')) }}">
+    @endif
 </head>
 <body class="panel-body">
-@php
-    // This one layout is used by BOTH the admin portal and the operator portal.
-    $user = session('user');
-    $isAdmin = $user['role'] === 'admin';
-    $menu = \App\Support\SampleData::menu($user['role']);
-    $homeUrl = url($isAdmin ? 'admin/dashboard' : 'operator/dashboard');
-    $notifs = $isAdmin ? \App\Support\SampleData::adminNotifications() : \App\Support\SampleData::operatorNotifications();
-    $unreadCount = count(array_filter($notifs, fn ($n) => $n['status'] === 'Unread'));
-@endphp
 
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
@@ -101,7 +106,7 @@
                             @foreach(array_slice($notifs, 0, 4) as $nf)
                                 <a href="{{ $nf['url'] }}" class="notif-dropdown-item {{ $nf['status'] === 'Unread' ? 'unread' : '' }}">
                                     <div class="notif-dropdown-top">
-                                        <span class="badge {{ \App\Support\SampleData::badge($nf['status']) }}">{{ $nf['type'] }}</span>
+                                        <span class="badge {{ \App\Http\Controllers\Controller::badge($nf['status']) }}">{{ $nf['type'] }}</span>
                                         <small>{{ $nf['received'] }}</small>
                                     </div>
                                     <p>{{ $nf['notification'] }}</p>
@@ -181,5 +186,10 @@
 
 <script src="{{ asset('js/common.js') }}?v={{ filemtime(public_path('js/common.js')) }}"></script>
 <script src="{{ asset('js/panel.js') }}?v={{ filemtime(public_path('js/panel.js')) }}"></script>
+@if($isAdmin)
+    <script src="{{ asset('js/admin.js') }}?v={{ filemtime(public_path('js/admin.js')) }}"></script>
+@else
+    <script src="{{ asset('js/operator.js') }}?v={{ filemtime(public_path('js/operator.js')) }}"></script>
+@endif
 </body>
 </html>

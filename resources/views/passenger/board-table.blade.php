@@ -10,7 +10,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($board as $row)
+            @forelse($board as $row)
                 <tr>
                     <td><strong>{{ $row[0] }}</strong></td>
                     <td>
@@ -25,10 +25,14 @@
                         <strong class="{{ $row[3] === 'Full' ? 'full-text' : '' }}">{{ $row[3] }}</strong>
                     </td>
                     <td class="right">
-                        <span class="badge plain {{ \App\Support\SampleData::badge($row[4]) }}">{{ $row[4] }}</span>
+                        <span class="badge plain {{ \App\Http\Controllers\Controller::badge($row[4]) }}">{{ $row[4] }}</span>
                     </td>
                 </tr>
-            @endforeach
+            @empty
+                <tr>
+                    <td colspan="5" class="empty">No scheduled lantsa departures yet.</td>
+                </tr>
+            @endforelse
         </tbody>
     </table>
 </div>

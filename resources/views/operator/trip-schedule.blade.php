@@ -4,11 +4,16 @@
 @section('crumb', 'Trip Schedule')
 
 @section('content')
+@php
+    $vesselName = session('user.lantsa', 'Assigned Vessel');
+    $approvedRoutes = $approvedRoutes ?? \App\Http\Controllers\Controller::operatorRoutes();
+    $departedCount = count(array_filter($trips, fn ($t) => in_array($t['op_status'] ?? '', ['On Going', 'Completed', 'Boarding'])));
+@endphp
 <div class="page-head">
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Trip schedule</h1>
-        <p class="subtitle">Monitor and update today’s crossings, seat capacity, and trip availability for MV Isla Norte.</p>
+        <p class="subtitle">Monitor and update today’s crossings, seat capacity, and trip availability for {{ $vesselName }}.</p>
     </div>
 
     <button type="button" class="btn btn-blue" data-toggle-box="opAddTripBox">
@@ -30,7 +35,7 @@
             <p class="stat-label">Departed / active</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">2</p>
+        <p class="stat-number">{{ $departedCount }}</p>
         <p class="stat-note">Already left the port</p>
     </div>
     <div class="stat-card">
@@ -38,7 +43,7 @@
             <p class="stat-label">Remaining</p>
             @include('partials.icon', ['name' => 'clock'])
         </div>
-        <p class="stat-number">{{ max(1, count($trips) - 2) }}</p>
+        <p class="stat-number">{{ max(0, count($trips) - $departedCount) }}</p>
         <p class="stat-note">Still to depart</p>
     </div>
 </div>
@@ -47,8 +52,8 @@
 <section class="box hidden" id="opAddTripBox">
     <div class="box-head">
         <div>
-            <h2>Add crossing for MV Isla Norte</h2>
-            <p class="subtitle">Schedule a departure on one of your approved routes with seat capacity and status.</p>
+            <h2>Add crossing for {{ $vesselName }}</h2>
+            <p class="subtitle">Schedule a departure on one of your administrator-approved routes with seat capacity and status.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" data-toggle-box="opAddTripBox">Close</button>
     </div>
@@ -57,14 +62,21 @@
         @csrf
         <div class="form-two">
             <div class="form-field">
-                <label for="route">Route</label>
-                <select id="route" name="route" class="input-select" style="width: 100%;" required>
-                    <option value="Surigao City → Dinagat|Surigao City Port">Surigao City → Dinagat (Surigao City Port)</option>
-                    <option value="Dinagat → Surigao City|Dinagat Port">Dinagat → Surigao City (Dinagat Port)</option>
-                    <option value="Surigao City → Cabungaan|San Jose Wharf">Surigao City → Cabungaan (San Jose Wharf)</option>
-                    <option value="Surigao City → Cagdianao|Cagdianao Pier">Surigao City → Cagdianao (Cagdianao Pier)</option>
-                    <option value="Surigao City → Del Carmen|Del Carmen Port">Surigao City → Del Carmen (Del Carmen Port)</option>
+                <label for="route">Approved route</label>
+                <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($approvedRoutes) === 0)>
+                    @forelse($approvedRoutes as $approvedRoute)
+                        <option value="{{ $approvedRoute['route'] }}|{{ $approvedRoute['port'] }}">
+                            {{ $approvedRoute['route'] }} ({{ $approvedRoute['port'] }})
+                        </option>
+                    @empty
+                        <option value="">No approved routes yet — request a route in My Vessel &amp; Routes first</option>
+                    @endforelse
                 </select>
+                @if(count($approvedRoutes) === 0)
+                    <small class="muted" style="display: block; margin-top: 6px;">
+                        Need a route? <a href="{{ route('operator.module', 'vessel-routes') }}">Request route approval in My Vessel &amp; Routes</a>.
+                    </small>
+                @endif
             </div>
             <div class="form-field">
                 <label for="departure">Departure time</label>
@@ -74,7 +86,7 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="capacity">Seat capacity</label>
-                <input type="number" id="capacity" name="capacity" min="1" max="200" value="40" required>
+                <input type="number" id="capacity" name="capacity" min="1" max="200" value="{{ session('user.seats', 40) }}" required>
             </div>
             <div class="form-field">
                 <label for="status">Trip status</label>
@@ -89,7 +101,7 @@
                 </select>
             </div>
         </div>
-        <button type="submit" class="btn btn-blue">Save crossing</button>
+        <button type="submit" class="btn btn-blue" @disabled(count($approvedRoutes) === 0)>Save crossing</button>
     </form>
 </section>
 
@@ -175,7 +187,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($trips as $trip)
+                @forelse($trips as $trip)
                     <tr>
                         <td><strong>{{ $trip['departure'] }}</strong></td>
                         <td>
@@ -188,7 +200,7 @@
                             <strong>{{ $trip['seats_left'] }}</strong>
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($trip['op_status']) }}">{{ $trip['op_status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($trip['op_status']) }}">{{ $trip['op_status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -223,11 +235,15 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="6" class="muted">No trips scheduled yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($trips) }} trips · Example data</p>
+    <p class="table-note">Showing {{ count($trips) }} trips</p>
 </section>
 @endsection

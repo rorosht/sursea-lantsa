@@ -33,7 +33,7 @@
             <p class="stat-label">Trips today</p>
             @include('partials.icon', ['name' => 'calendar'])
         </div>
-        <p class="stat-number">{{ max(48, count($trips)) }}</p>
+        <p class="stat-number">{{ count($trips) }}</p>
         <p class="stat-note">Scheduled crossings</p>
     </div>
     <div class="stat-card">
@@ -41,7 +41,7 @@
             <p class="stat-label">Completed</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">{{ max(18, $completedCount) }}</p>
+        <p class="stat-number">{{ $completedCount }}</p>
         <p class="stat-note">Already arrived at port</p>
     </div>
     <div class="stat-card">
@@ -49,7 +49,7 @@
             <p class="stat-label">Boarding &amp; active</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">{{ max(12, $activeCount) }}</p>
+        <p class="stat-number">{{ $activeCount }}</p>
         <p class="stat-note">Boarding or in transit</p>
     </div>
     <div class="stat-card">
@@ -57,7 +57,7 @@
             <p class="stat-label">Remaining</p>
             @include('partials.icon', ['name' => 'clock'])
         </div>
-        <p class="stat-number">{{ max(30, $scheduledCount) }}</p>
+        <p class="stat-number">{{ $scheduledCount }}</p>
         <p class="stat-note">Still to depart today</p>
     </div>
 </div>
@@ -77,22 +77,31 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="lantsa">Assigned lantsa</label>
-                <select id="lantsa" name="lantsa" class="input-select" style="width: 100%;" required>
-                    @foreach($lantsas as $v)
+                <select id="lantsa" name="lantsa" class="input-select" style="width: 100%;" required @disabled(count($lantsas) === 0)>
+                    @forelse($lantsas as $v)
                         <option value="{{ $v['lantsa'] }}|{{ $v['operator'] }}|{{ $v['seats'] }}">{{ $v['lantsa'] }} ({{ $v['operator'] }} · {{ $v['seats'] }} seats)</option>
-                    @endforeach
+                    @empty
+                        <option value="">No approved vessels or routes yet</option>
+                    @endforelse
                 </select>
             </div>
             <div class="form-field">
-                <label for="route">Crossing route</label>
-                <select id="route" name="route" class="input-select" style="width: 100%;" required>
-                    <option value="Surigao City → Dinagat|Surigao City Port">Surigao City → Dinagat (Surigao City Port)</option>
-                    <option value="Dinagat → Surigao City|Dinagat Port">Dinagat → Surigao City (Dinagat Port)</option>
-                    <option value="Surigao City → Cabungaan|San Jose Wharf">Surigao City → Cabungaan (San Jose Wharf)</option>
-                    <option value="Surigao City → Cagdianao|Cagdianao Pier">Surigao City → Cagdianao (Cagdianao Pier)</option>
-                    <option value="Surigao City → Del Carmen|Del Carmen Port">Surigao City → Del Carmen (Del Carmen Port)</option>
-                    <option value="Surigao City → Libjo|Libjo Port">Surigao City → Libjo (Libjo Port)</option>
-                    <option value="Surigao City → Hikdop Island|Hikdop Wharf">Surigao City → Hikdop Island (Hikdop Wharf)</option>
+                <label for="route">Approved crossing route</label>
+                <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($lantsas) === 0)>
+                    @php
+                        $seenAdminRoutes = [];
+                    @endphp
+                    @forelse($lantsas as $v)
+                        @php
+                            $routeOptionValue = $v['route'].'|'.$v['port'];
+                        @endphp
+                        @if(! in_array($routeOptionValue, $seenAdminRoutes, true))
+                            @php $seenAdminRoutes[] = $routeOptionValue; @endphp
+                            <option value="{{ $routeOptionValue }}">{{ $v['route'] }} ({{ $v['port'] }})</option>
+                        @endif
+                    @empty
+                        <option value="">Approve a route in Lantsa &amp; Routes first</option>
+                    @endforelse
                 </select>
             </div>
         </div>
@@ -154,7 +163,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($trips as $trip)
+                @forelse($trips as $trip)
                     <tr>
                         <td>
                             <strong>{{ $trip['departure'] }}</strong>
@@ -180,7 +189,7 @@
                             <strong class="{{ $trip['seats_left'] === 'Full' ? 'warn-text' : '' }}">{{ $trip['seats_left'] }}</strong>
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($trip['status']) }}">{{ $trip['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($trip['status']) }}">{{ $trip['status'] }}</span>
                         </td>
                         <td>
                             <form method="POST" action="{{ route('admin.trips.status', $trip['id']) }}" class="inline-action-form">
@@ -194,23 +203,30 @@
                             </form>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="7" class="muted">No trips scheduled yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($trips) }} of 48 trips · Example data</p>
+    <p class="table-note">Showing {{ count($trips) }} trips</p>
 </section>
 
+@php
+    $pct = count($trips) > 0 ? round(($completedCount / count($trips)) * 100, 1) : 0;
+@endphp
 <section class="box cream">
     <h2>Trip completion &amp; seat capacity monitoring</h2>
-    <p class="subtitle">18 completed of 48 scheduled crossings · Seat availability updates automatically as passengers reserve online</p>
+    <p class="subtitle">{{ $completedCount }} completed of {{ count($trips) }} scheduled crossings · Seat availability updates automatically as passengers reserve online</p>
     <div class="progress">
-        <span style="width: 37.5%"></span>
+        <span style="width: {{ $pct }}%"></span>
     </div>
     <div class="progress-text">
-        <strong>37.5% completed</strong>
-        <span>30 trips remaining · Coast Guard monitored</span>
+        <strong>{{ $pct }}% completed</strong>
+        <span>{{ max(0, count($trips) - $completedCount) }} trips remaining · Coast Guard monitored</span>
     </div>
 </section>
 @endsection

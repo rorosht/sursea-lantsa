@@ -68,7 +68,7 @@
                         @foreach($m['columns'] as $i => $column)
                             <td>
                                 @if($column[1] === 'status')
-                                    <span class="badge {{ \App\Support\SampleData::badge($row[$i]) }}">{{ $row[$i] }}</span>
+                                    <span class="badge {{ \App\Http\Controllers\Controller::badge($row[$i]) }}">{{ $row[$i] }}</span>
                                 @elseif($column[1] === 'bold')
                                     <strong>{{ $row[$i] }}</strong>
                                 @else

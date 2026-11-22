@@ -15,13 +15,18 @@
     </button>
 </div>
 
+@php
+    $pendingCargo = count(array_filter($cargos, fn ($c) => ($c['status'] ?? '') === 'Pending'));
+    $transitCargo = count(array_filter($cargos, fn ($c) => ($c['status'] ?? '') === 'In transit'));
+    $deliveredCargo = count(array_filter($cargos, fn ($c) => ($c['status'] ?? '') === 'Delivered'));
+@endphp
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <div class="stat-top">
             <p class="stat-label">Cargo pending</p>
             @include('partials.icon', ['name' => 'box'])
         </div>
-        <p class="stat-number">14</p>
+        <p class="stat-number">{{ $pendingCargo }}</p>
         <p class="stat-note">Items awaiting check-in</p>
     </div>
     <div class="stat-card">
@@ -29,7 +34,7 @@
             <p class="stat-label">In transit</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">20</p>
+        <p class="stat-number">{{ $transitCargo }}</p>
         <p class="stat-note">Already on board</p>
     </div>
     <div class="stat-card">
@@ -37,7 +42,7 @@
             <p class="stat-label">Delivered</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">52</p>
+        <p class="stat-number">{{ $deliveredCargo }}</p>
         <p class="stat-note">Already received</p>
     </div>
 </div>
@@ -74,14 +79,18 @@
                 <input type="text" id="receiver_contact" name="receiver_contact" placeholder="e.g. 09987654321" required>
             </div>
         </div>
+        @php
+            $approvedOperatorRoutes = \App\Http\Controllers\Controller::operatorRoutes();
+        @endphp
         <div class="form-two">
             <div class="form-field">
-                <label for="cargo_route">Route</label>
+                <label for="cargo_route">Approved route</label>
                 <select id="cargo_route" name="route" class="input-select" style="width: 100%;" required>
-                    <option value="Surigao City → Dinagat">Surigao City → Dinagat</option>
-                    <option value="Surigao City → Cabungaan">Surigao City → Cabungaan</option>
-                    <option value="Surigao City → Cagdianao">Surigao City → Cagdianao</option>
-                    <option value="Surigao City → Del Carmen">Surigao City → Del Carmen</option>
+                    @forelse($approvedOperatorRoutes as $approvedRoute)
+                        <option value="{{ $approvedRoute['route'] }}">{{ $approvedRoute['route'] }} ({{ $approvedRoute['port'] }})</option>
+                    @empty
+                        <option value="">No approved routes yet</option>
+                    @endforelse
                 </select>
             </div>
             <div class="form-field">
@@ -216,7 +225,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($cargos as $cargo)
+                @forelse($cargos as $cargo)
                     <tr>
                         <td><strong>{{ $cargo['ref'] }}</strong></td>
                         <td>
@@ -233,7 +242,7 @@
                         <td><strong>{{ $cargo['qty'] }}</strong></td>
                         <td><strong>₱{{ number_format((int) ($cargo['fee'] ?? ($cargo['qty'] * 25))) }}</strong></td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($cargo['status']) }}">{{ $cargo['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($cargo['status']) }}">{{ $cargo['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -299,12 +308,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="8" class="muted">No cargo entries recorded yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($cargos) }} deliveries · Example data</p>
+    <p class="table-note">Showing {{ count($cargos) }} deliveries</p>
 </section>
 
 @include('partials.panel-ticket-modal')

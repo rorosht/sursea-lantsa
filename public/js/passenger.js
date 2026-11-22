@@ -1,98 +1,17 @@
-
-// 1. Ticket pop-up: open / close
+// 1. Ticket pop-up: open trigger
 document.querySelectorAll("[data-open-modal]").forEach(function (button) {
     button.addEventListener("click", function () {
-        document.getElementById(button.dataset.openModal).classList.add("open");
-    });
-});
-
-document.querySelectorAll(".modal").forEach(function (modal) {
-    // X button
-    modal
-        .querySelectorAll("[data-close-modal]")
-        .forEach(function (closeButton) {
-            closeButton.addEventListener("click", function () {
-                modal.classList.remove("open");
-            });
-        });
-    // click on the dark background
-    modal.addEventListener("click", function (event) {
-        if (event.target === modal) {
-            modal.classList.remove("open");
+        var modal = document.getElementById(button.dataset.openModal);
+        if (modal) {
+            modal.classList.add("open");
         }
     });
 });
 
-// Escape key
-document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") {
-        document.querySelectorAll(".modal.open").forEach(function (modal) {
-            modal.classList.remove("open");
-        });
-    }
+// 2. Render decorative QR code on passenger tickets
+document.querySelectorAll(".qr").forEach(function (box) {
+    drawQr(box);
 });
-
-// 2. Decorative QR picture (drawn from the reference code)
-function drawQr(box) {
-    var size = 25;
-    var code = box.dataset.code || "0";
-
-    // turn the code text into a number, so each ticket looks different
-    var seed = 1;
-    for (var i = 0; i < code.length; i++) {
-        seed = (seed * 31 + code.charCodeAt(i)) % 2147483647;
-    }
-    function nextRandom() {
-        seed = (seed * 48271) % 2147483647;
-        return seed;
-    }
-
-    // is this cell part of one of the 3 big corner squares?
-    function finderCell(x, y) {
-        var corners = [
-            [0, 0],
-            [size - 7, 0],
-            [0, size - 7],
-        ];
-        for (var c = 0; c < corners.length; c++) {
-            var dx = x - corners[c][0];
-            var dy = y - corners[c][1];
-            if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) {
-                if (dx < 0 || dx > 6 || dy < 0 || dy > 6) {
-                    return "white";
-                }
-                var ring = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-                var center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-                return ring || center ? "black" : "white";
-            }
-        }
-        return null;
-    }
-
-    var squares = "";
-    for (var y = 0; y < size; y++) {
-        for (var x = 0; x < size; x++) {
-            var finder = finderCell(x, y);
-            var black =
-                finder === null ? nextRandom() % 2 === 0 : finder === "black";
-            if (black) {
-                squares +=
-                    '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>';
-            }
-        }
-    }
-
-    box.innerHTML =
-        '<svg viewBox="0 0 ' +
-        size +
-        " " +
-        size +
-        '" shape-rendering="crispEdges" fill="#000">' +
-        squares +
-        "</svg>";
-}
-
-document.querySelectorAll(".qr").forEach(drawQr);
 
 // 3. Cargo lines: add / remove
 var cargoRows = document.getElementById("cargoRows");
@@ -121,36 +40,7 @@ if (cargoRows && cargoTemplate && addCargoButton) {
     updateTrashButtons();
 }
 
-// 4. Login / Register: Passenger and Operator tabs
-var roleTabs = document.querySelectorAll("[data-role-tab]");
-
-roleTabs.forEach(function (tab) {
-    tab.addEventListener("click", function () {
-        var role = tab.dataset.roleTab;
-
-        roleTabs.forEach(function (other) {
-            other.classList.toggle("active", other === tab);
-        });
-        document.getElementById("roleInput").value = role;
-
-        // change the button text, e.g. "Log in as operator"
-        var submitButton = document.getElementById("submitBtn");
-        submitButton.textContent = submitButton.dataset[role + "Text"];
-
-        var hint = document.getElementById("roleHint");
-        if (hint) {
-            hint.textContent = hint.dataset[role + "Text"];
-        }
-
-        // register page only: show the business fields for operators
-        var operatorFields = document.getElementById("operatorFields");
-        if (operatorFields) {
-            operatorFields.classList.toggle("hidden", role !== "operator");
-        }
-    });
-});
-
-// 5. Home page: "+ Add Details" for cargo
+// 4. Home page: "+ Add Details" for cargo
 var cargoToggle = document.getElementById("cargoToggle");
 var cargoNote = document.getElementById("cargoNote");
 
@@ -163,7 +53,7 @@ if (cargoToggle && cargoNote) {
     });
 }
 
-// 6. Passenger Notifications page: category / unread filter tabs
+// 5. Passenger Notifications page: category / unread filter tabs
 var notifFilterBtns = document.querySelectorAll("[data-notif-filter]");
 var notifCards = document.querySelectorAll("#passengerNotifList .notif-card");
 
@@ -185,7 +75,7 @@ notifFilterBtns.forEach(function (btn) {
     });
 });
 
-// 7. Passenger Profile page: module switcher tabs
+// 6. Passenger Profile page: module switcher tabs
 var profileTabBtns = document.querySelectorAll("[data-profile-tab]");
 
 profileTabBtns.forEach(function (btn) {
@@ -205,13 +95,7 @@ profileTabBtns.forEach(function (btn) {
     });
 });
 
-// 8. Passenger Profile Transactions: View Ticket modal
-function escapeHtmlText(text) {
-    var div = document.createElement("div");
-    div.textContent = text || "";
-    return div.innerHTML;
-}
-
+// 7. Passenger Profile Transactions: View Ticket modal
 var txTicketModal = document.getElementById("txTicketModal");
 
 document.querySelectorAll("[data-open-tx-ticket]").forEach(function (btn) {

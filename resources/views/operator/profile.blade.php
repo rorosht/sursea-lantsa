@@ -5,13 +5,14 @@
 
 @section('content')
 @php
+    $user = session('user', []);
     $profile = session('operator_profile', [
-        'business' => 'Isla Norte Transport',
-        'lantsa' => 'MV Isla Norte',
+        'business' => $user['business'] ?? '',
+        'lantsa' => $user['lantsa'] ?? '',
         'service' => 'Passenger & Cargo',
         'seats' => '40',
-        'email' => 'islanorte@sursea.example',
-        'contact' => '09123123123',
+        'email' => $user['email'] ?? '',
+        'contact' => $user['contact'] ?? '',
         'address' => 'Surigao City, Surigao del Norte',
     ]);
     $prefs = session('operator_prefs', [
@@ -221,30 +222,18 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td>Today · 11:42 AM</td>
-                        <td><span class="badge green">Check-in</span></td>
-                        <td>Verified passenger QR ticket</td>
-                        <td>Ref 0000-00001 · Robert Zabala (2 pax)</td>
-                    </tr>
-                    <tr>
-                        <td>Today · 11:15 AM</td>
-                        <td><span class="badge amber">Cargo</span></td>
-                        <td>Updated cargo freight amount &amp; loaded package</td>
-                        <td>Ref 0000-00112 · ₱75 (3 items)</td>
-                    </tr>
-                    <tr>
-                        <td>Today · 10:30 AM</td>
-                        <td><span class="badge blue">Trip Schedule</span></td>
-                        <td>Updated crossing status to Boarding</td>
-                        <td>12:00 PM · Surigao City → Cagdianao</td>
-                    </tr>
-                    <tr>
-                        <td>Today · 09:20 AM</td>
-                        <td><span class="badge blue">Vessel &amp; Routes</span></td>
-                        <td>Submitted new route approval request</td>
-                        <td>REQ-101 · Surigao City → Socorros (Bucas Grande)</td>
-                    </tr>
+                    @forelse(session('operator_activity_log', []) as $log)
+                        <tr>
+                            <td>{{ $log['time'] }}</td>
+                            <td><span class="badge blue">{{ $log['module'] }}</span></td>
+                            <td>{{ $log['action'] }}</td>
+                            <td>{{ $log['detail'] }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4" class="muted">No operator activity recorded yet.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>

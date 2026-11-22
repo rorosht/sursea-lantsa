@@ -8,8 +8,8 @@
     $user = session('user');
     $isAdmin = ($user['role'] ?? '') === 'admin';
     $notifications = $isAdmin
-        ? \App\Support\SampleData::adminNotifications()
-        : \App\Support\SampleData::operatorNotifications();
+        ? \App\Http\Controllers\Controller::adminNotifications()
+        : \App\Http\Controllers\Controller::operatorNotifications();
     $unreadCount = count(array_filter($notifications, fn ($n) => $n['status'] === 'Unread'));
     $readCount = count($notifications) - $unreadCount;
     $markAllRoute = $isAdmin ? route('admin.notifications.readAll') : route('operator.notifications.readAll');
@@ -88,7 +88,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($notifications as $notif)
+                @forelse($notifications as $notif)
                     <tr class="clickable-notif-row {{ $notif['status'] === 'Unread' ? 'notif-row-unread' : '' }}" data-href="{{ $notif['url'] }}">
                         <td><strong>{{ $notif['received'] }}</strong></td>
                         <td>
@@ -98,7 +98,7 @@
                         </td>
                         <td><span class="badge blue">{{ $notif['type'] }}</span></td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -114,7 +114,11 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="5" class="muted">No notifications yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>

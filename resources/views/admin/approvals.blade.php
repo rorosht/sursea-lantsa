@@ -5,8 +5,8 @@
 
 @section('content')
 @php
-    $routeRequests = \App\Support\SampleData::routeRequests();
-    $pendingRouteReqs = \App\Support\SampleData::pendingRouteRequestsCount();
+    $routeRequests = \App\Http\Controllers\Controller::routeRequests();
+    $pendingRouteReqs = \App\Http\Controllers\Controller::pendingRouteRequestsCount();
 @endphp
 
 <a href="{{ route('admin.dashboard') }}" class="back-link">
@@ -74,12 +74,12 @@
                             <small class="muted">Via {{ $req['port'] }}</small>
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span>
                         </td>
                         <td>{{ $reqFare }} · {{ $reqCargo }}</td>
                         <td class="muted">{{ $req['submitted'] ?? 'Today' }}</td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($req['status']) }}">{{ $req['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">

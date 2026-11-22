@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\SampleData;
+use App\Models\Cargo;
+use App\Models\Manifest;
+use App\Models\PassengerTransaction;
+use App\Models\Trip;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 
 class PassengerController extends Controller
 {
-    // Prices used for the "Total Payment" on the ticket.
-    // 1 passenger (150) + 2 cargo items (2 x 25) = 200, same as the Figma ticket.
     const PASSENGER_FARE = 150;
     const CARGO_FEE = 25;
 
@@ -19,34 +22,34 @@ class PassengerController extends Controller
     public function home()
     {
         return view('passenger.home', [
-            'places' => SampleData::places(),
-            'board' => array_slice(SampleData::routeBoard(), 0, 4),
+            'places' => self::places(),
+            'board' => array_slice(self::routeBoard(), 0, 4),
         ]);
     }
 
     public function schedules(Request $request)
     {
-        $from = $request->query('from', 'all');
-        $to = $request->query('to', 'all');
+        $selectedOrigin = $request->query('from', 'all');
+        $selectedDestination = $request->query('to', 'all');
 
-        $trips = array_filter(SampleData::trips(), function ($trip) use ($from, $to) {
-            $fromOk = ($from === 'all' || $trip['from'] === $from);
-            $toOk = ($to === 'all' || $trip['to'] === $to);
-            return $fromOk && $toOk;
+        $filteredTrips = array_filter(self::trips(), function (array $trip) use ($selectedOrigin, $selectedDestination) {
+            $matchesOrigin = ($selectedOrigin === 'all' || $trip['from'] === $selectedOrigin);
+            $matchesDestination = ($selectedDestination === 'all' || $trip['to'] === $selectedDestination);
+            return $matchesOrigin && $matchesDestination;
         });
 
         return view('passenger.schedules', [
-            'trips' => $trips,
-            'places' => SampleData::places(),
-            'from' => $from,
-            'to' => $to,
-            'reservation' => SampleData::activePassengerTicket('reservation'),
+            'trips' => $filteredTrips,
+            'places' => self::places(),
+            'from' => $selectedOrigin,
+            'to' => $selectedDestination,
+            'reservation' => self::activePassengerTicket('reservation'),
         ]);
     }
 
     public function routeList()
     {
-        return view('passenger.routes', ['board' => SampleData::routeBoard()]);
+        return view('passenger.routes', ['board' => self::routeBoard()]);
     }
 
     // ---------------------------------------------------------------
@@ -56,8 +59,8 @@ class PassengerController extends Controller
     public function waitingList()
     {
         return view('passenger.waiting-list', [
-            'trips' => SampleData::waitingListTrips(),
-            'waitlist' => SampleData::activePassengerTicket('waitlist'),
+            'trips' => self::waitingListTrips(),
+            'waitlist' => self::activePassengerTicket('waitlist'),
         ]);
     }
 
@@ -65,27 +68,44 @@ class PassengerController extends Controller
     // SEAT RESERVATION
     // ---------------------------------------------------------------
 
-    public function seatForm($id)
+    public function seatForm($tripId)
     {
-        $trip = $this->findTrip($id);
+        $trip = $this->findTrip($tripId);
 
-        if ($trip['status'] === 'Full') {
-            return redirect()->route('waitlist.form', $trip['id'])
-                ->with('notice', 'That trip is full, so you can join the waiting list instead.');
+        if (! (session('show_ticket') && session('reservation'))) {
+            if ($conflict = self::activeBookingConflictMessage()) {
+                return redirect()->route('schedules')
+                    ->withErrors(['booking' => $conflict]);
+            }
+
+            if ($trip['status'] === 'Full') {
+                return redirect()->route('waitlist.form', $trip['id'])
+                    ->with('notice', 'That trip is full, so you can join the waiting list instead.');
+            }
         }
 
         return view('passenger.seat-form', ['trip' => $trip]);
     }
 
-    public function seatStore(Request $request, $id)
+    public function seatStore(Request $request, $tripId)
     {
-        $trip = $this->findTrip($id);
+        $trip = $this->findTrip($tripId);
+
+        if ($conflict = self::activeBookingConflictMessage()) {
+            return redirect()->route('schedules')
+                ->withErrors(['booking' => $conflict]);
+        }
+
+        if ($trip['departed'] || in_array($trip['status'], self::CLOSED_TRIP_STATUSES, true)) {
+            return redirect()->route('schedules')
+                ->withErrors(['trip' => 'This trip is no longer available for booking.']);
+        }
 
         if ($trip['status'] === 'Full' || $trip['left'] < 1) {
             return redirect()->route('waitlist.form', $trip['id']);
         }
 
-        $data = $request->validate([
+        $formData = $request->validate([
             'name' => 'required|string|max:100',
             'contact' => 'required|string|max:20',
             'passengers' => 'required|integer|min:1|max:'.$trip['left'],
@@ -95,24 +115,41 @@ class PassengerController extends Controller
             'cargo_qty.*' => 'nullable|integer|min:1|max:99',
         ]);
 
-        $number = $this->nextNumber('ref_counter', 0);
-        $ref = sprintf('0000-%05d', $number);
-        $ticket = $this->passengerTicket($trip, $data, $ref, false);
+        $referenceCode = $this->nextReferenceCode('manifest');
+        $ticket = $this->buildPassengerTicket($trip, $formData, $referenceCode, false);
 
-        // Automatically update available seat count based on confirmed reservation
-        $booked = session('trip_booked_seats', []);
-        $booked[$trip['id']] = ($booked[$trip['id']] ?? 0) + (int) $data['passengers'];
-        session(['trip_booked_seats' => $booked]);
+        // Update trip reserved seats in database
+        $tripModel = Trip::where('code', $trip['id'])->first();
+        if ($tripModel) {
+            $newReservedCount = min($tripModel->capacity, $tripModel->reserved + (int) $formData['passengers']);
+            $remainingSeats = max(0, $tripModel->capacity - $newReservedCount);
+            $tripModel->reserved = $newReservedCount;
+            $tripModel->seats_left = $remainingSeats === 0 ? 'Full' : $remainingSeats.' left';
+            if ($remainingSeats === 0 && ! in_array($tripModel->op_status, ['Completed', 'Cancelled', 'Not Available'], true)) {
+                $tripModel->op_status = 'Full';
+            }
+            $tripModel->save();
+        }
 
-        $items = $this->cargoItems($data);
-        $cargoDesc = count($items) > 0
-            ? implode(', ', array_map(fn ($i) => $i['name'].' ('.$i['qty'].')', $items))
+        $cargoItemList = $this->parseCargoItems($formData);
+        $cargoDescription = count($cargoItemList) > 0
+            ? implode(', ', array_map(fn (array $item) => $item['name'].' ('.$item['qty'].')', $cargoItemList))
             : 'None';
 
-        // Also record in the live Passenger Manifest for Operator & Admin portals
-        $customManifests = session('custom_manifests', []);
-        array_unshift($customManifests, [
-            'ref' => $ref,
+        $sessionUser = session('user', []);
+        $username = strtolower((string) ($sessionUser['username'] ?? ''));
+
+        if ($username !== '') {
+            Manifest::where('username', $username)
+                ->where('is_waitlist', false)
+                ->update(['active_for_user' => false]);
+        }
+
+        Manifest::create([
+            'ref' => $referenceCode,
+            'user_id' => $sessionUser['id'] ?? null,
+            'username' => $username ?: null,
+            'trip_code' => $trip['id'],
             'name' => $ticket['name'],
             'contact' => $ticket['contact'],
             'route' => $trip['from'].' → '.$trip['to'],
@@ -121,15 +158,18 @@ class PassengerController extends Controller
             'lantsa' => $trip['lantsa'],
             'passengers' => $ticket['passengers'],
             'cargo_qty' => $ticket['cargo_qty'],
-            'cargo_desc' => $cargoDesc,
+            'cargo_desc' => $cargoDescription,
             'total' => $ticket['total'],
+            'is_waitlist' => false,
+            'active_for_user' => true,
             'status' => 'Reserved',
         ]);
 
-        $customTx = session('passenger_transactions', []);
-        array_unshift($customTx, [
-            'id' => 'TX-'.(10 + count($customTx)),
-            'ref' => $ref,
+        PassengerTransaction::create([
+            'tx_code' => $this->nextTransactionCode(),
+            'user_id' => $sessionUser['id'] ?? null,
+            'username' => $username ?: null,
+            'ref' => $referenceCode,
             'category' => 'Seat Reservation',
             'type' => 'passenger',
             'name' => $ticket['name'],
@@ -139,33 +179,50 @@ class PassengerController extends Controller
             'lantsa' => $trip['lantsa'],
             'passengers' => $ticket['passengers'],
             'cargo_qty' => $ticket['cargo_qty'],
-            'items' => $cargoDesc,
+            'qty' => $ticket['cargo_qty'],
+            'items' => $cargoDescription,
             'total' => $ticket['total'],
             'status' => 'Reserved',
         ]);
 
-        $username = strtolower((string) (session('user')['username'] ?? ''));
-        $reservationsByUser = session('reservations_by_user', []);
-        if ($username !== '') {
-            $reservationsByUser[$username] = $ticket;
-        }
-
-        session([
-            'custom_manifests' => $customManifests,
-            'passenger_transactions' => $customTx,
-            'reservations_by_user' => $reservationsByUser,
-            'reservation' => $ticket,
-        ]);
+        session(['reservation' => $ticket]);
 
         return redirect()->route('seat.form', $trip['id'])->with('show_ticket', true);
     }
 
     public function seatCancel()
     {
-        $username = strtolower((string) (session('user')['username'] ?? ''));
-        $reservationsByUser = session('reservations_by_user', []);
-        unset($reservationsByUser[$username]);
-        session(['reservations_by_user' => $reservationsByUser]);
+        $sessionUser = session('user', []);
+        $userId = $sessionUser['id'] ?? null;
+        $username = strtolower(trim((string) ($sessionUser['username'] ?? '')));
+
+        if ($userId || $username !== '') {
+            $activeReservations = Manifest::where(function ($query) use ($userId, $username) {
+                if ($userId) {
+                    $query->where('user_id', $userId);
+                }
+                if ($username !== '') {
+                    $query->orWhereRaw('LOWER(username) = ?', [$username]);
+                }
+            })
+                ->where('is_waitlist', false)
+                ->where('active_for_user', true)
+                ->get();
+
+            foreach ($activeReservations as $manifest) {
+                $manifest->active_for_user = false;
+                if ($manifest->status !== 'Checked in') {
+                    if (self::manifestOccupiesSeats($manifest)) {
+                        $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
+                        self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
+                    }
+                    $manifest->status = 'Cancelled';
+                    PassengerTransaction::where('ref', $manifest->ref)
+                        ->update(['status' => 'Cancelled']);
+                }
+                $manifest->save();
+            }
+        }
         session()->forget('reservation');
 
         return redirect()->route('schedules')
@@ -174,41 +231,65 @@ class PassengerController extends Controller
 
     public function reservationDelete(Request $request)
     {
-        $username = strtolower((string) (session('user')['username'] ?? ''));
-        $target = $request->input('target', 'reservation');
-        if ($target === 'waitlist') {
-            $waitlistsByUser = session('waitlists_by_user', []);
-            unset($waitlistsByUser[$username]);
-            session(['waitlists_by_user' => $waitlistsByUser]);
-            session()->forget('waitlist');
+        $targetType = $request->input('target', 'reservation');
+        if ($targetType === 'waitlist') {
+            $this->cancelActiveWaitlistForCurrentUser();
+
             return redirect()->route('waiting-list')
                 ->with('status', 'Your waiting list entry has been removed.');
         }
 
-        $reservationsByUser = session('reservations_by_user', []);
-        unset($reservationsByUser[$username]);
-        session(['reservations_by_user' => $reservationsByUser]);
-        session()->forget('reservation');
-        return redirect()->route('schedules')
-            ->with('status', 'Your active seat reservation has been removed.');
+        return $this->seatCancel();
     }
 
     // ---------------------------------------------------------------
     // WAITING LIST RESERVATION
     // ---------------------------------------------------------------
 
-    public function waitlistForm($id)
+    public function waitlistForm($tripId)
     {
-        $trip = $this->findTrip($id);
+        $trip = $this->findTrip($tripId);
+
+        if (! (session('show_ticket') && session('waitlist'))) {
+            if (self::hasActivePassengerOrCargoReservation()) {
+                return redirect()->route('waiting-list')
+                    ->withErrors(['waitlist' => 'You cannot join the waiting list while you have an active passenger or cargo reservation.']);
+            }
+
+            if (self::activePassengerTicket('waitlist') !== null) {
+                return redirect()->route('waiting-list')
+                    ->withErrors(['waitlist' => 'You are already on the waiting list for a trip.']);
+            }
+
+            if ($trip['departed'] || in_array($trip['status'], self::CLOSED_TRIP_STATUSES, true)) {
+                return redirect()->route('waiting-list')
+                    ->withErrors(['trip' => 'This trip is no longer accepting waiting list entries.']);
+            }
+        }
 
         return view('passenger.waitlist-form', ['trip' => $trip]);
     }
 
-    public function waitlistStore(Request $request, $id)
+    public function waitlistStore(Request $request, $tripId)
     {
-        $trip = $this->findTrip($id);
+        $trip = $this->findTrip($tripId);
 
-        $data = $request->validate([
+        if (self::hasActivePassengerOrCargoReservation()) {
+            return redirect()->route('waiting-list')
+                ->withErrors(['waitlist' => 'You cannot join the waiting list while you have an active passenger or cargo reservation.']);
+        }
+
+        if (self::activePassengerTicket('waitlist') !== null) {
+            return redirect()->route('waiting-list')
+                ->withErrors(['waitlist' => 'You are already on the waiting list for a trip.']);
+        }
+
+        if ($trip['departed'] || in_array($trip['status'], self::CLOSED_TRIP_STATUSES, true)) {
+            return redirect()->route('waiting-list')
+                ->withErrors(['trip' => 'This trip is no longer accepting waiting list entries.']);
+        }
+
+        $formData = $request->validate([
             'name' => 'required|string|max:100',
             'contact' => 'required|string|max:20',
             'passengers' => 'required|integer|min:1|max:10',
@@ -218,32 +299,28 @@ class PassengerController extends Controller
             'cargo_qty.*' => 'nullable|integer|min:1|max:99',
         ]);
 
-        $number = $this->nextNumber('ref_counter', 0);
-        $ref = sprintf('0000-%05d', $number);
-        $ticket = $this->passengerTicket($trip, $data, $ref, true);
+        $referenceCode = $this->nextReferenceCode('manifest');
+        $ticket = $this->buildPassengerTicket($trip, $formData, $referenceCode, true);
 
-        $items = $this->cargoItems($data);
-        $cargoDesc = count($items) > 0
-            ? implode(', ', array_map(fn ($i) => $i['name'].' ('.$i['qty'].')', $items))
+        $cargoItemList = $this->parseCargoItems($formData);
+        $cargoDescription = count($cargoItemList) > 0
+            ? implode(', ', array_map(fn (array $item) => $item['name'].' ('.$item['qty'].')', $cargoItemList))
             : 'None';
 
-        $customWaitlist = session('custom_waitlist', []);
-        $customWaitlist[] = [
-            'id' => 'WL-'.(10 + count($customWaitlist)),
-            'position' => 5 + count($customWaitlist),
-            'ref' => $ref,
-            'name' => $ticket['name'],
-            'contact' => $ticket['contact'],
-            'route' => $trip['from'].' → '.$trip['to'],
-            'lantsa' => $trip['lantsa'],
-            'passengers' => $ticket['passengers'],
-            'cargo_qty' => $ticket['cargo_qty'],
-            'status' => 'Waiting',
-        ];
+        $sessionUser = session('user', []);
+        $username = strtolower((string) ($sessionUser['username'] ?? ''));
 
-        $customManifests = session('custom_manifests', []);
-        array_unshift($customManifests, [
-            'ref' => $ref,
+        if ($username !== '') {
+            Manifest::where('username', $username)
+                ->where('is_waitlist', true)
+                ->update(['active_for_user' => false]);
+        }
+
+        Manifest::create([
+            'ref' => $referenceCode,
+            'user_id' => $sessionUser['id'] ?? null,
+            'username' => $username ?: null,
+            'trip_code' => $trip['id'],
             'name' => $ticket['name'],
             'contact' => $ticket['contact'],
             'route' => $trip['from'].' → '.$trip['to'],
@@ -252,15 +329,18 @@ class PassengerController extends Controller
             'lantsa' => $trip['lantsa'],
             'passengers' => $ticket['passengers'],
             'cargo_qty' => $ticket['cargo_qty'],
-            'cargo_desc' => $cargoDesc,
+            'cargo_desc' => $cargoDescription,
             'total' => $ticket['total'],
+            'is_waitlist' => true,
+            'active_for_user' => true,
             'status' => 'Waiting',
         ]);
 
-        $customTx = session('passenger_transactions', []);
-        array_unshift($customTx, [
-            'id' => 'TX-'.(10 + count($customTx)),
-            'ref' => $ref,
+        PassengerTransaction::create([
+            'tx_code' => $this->nextTransactionCode(),
+            'user_id' => $sessionUser['id'] ?? null,
+            'username' => $username ?: null,
+            'ref' => $referenceCode,
             'category' => 'Waitlist Reservation',
             'type' => 'passenger',
             'name' => $ticket['name'],
@@ -270,54 +350,99 @@ class PassengerController extends Controller
             'lantsa' => $trip['lantsa'],
             'passengers' => $ticket['passengers'],
             'cargo_qty' => $ticket['cargo_qty'],
-            'items' => $cargoDesc,
+            'qty' => $ticket['cargo_qty'],
+            'items' => $cargoDescription,
             'total' => $ticket['total'],
             'status' => 'Waiting',
         ]);
 
-        $username = strtolower((string) (session('user')['username'] ?? ''));
-        $waitlistsByUser = session('waitlists_by_user', []);
-        if ($username !== '') {
-            $waitlistsByUser[$username] = $ticket;
-        }
-
-        session([
-            'custom_waitlist' => $customWaitlist,
-            'custom_manifests' => $customManifests,
-            'passenger_transactions' => $customTx,
-            'waitlists_by_user' => $waitlistsByUser,
-            'waitlist' => $ticket,
-        ]);
+        session(['waitlist' => $ticket]);
 
         return redirect()->route('waitlist.form', $trip['id'])->with('show_ticket', true);
     }
 
     public function waitlistCancel()
     {
-        $username = strtolower((string) (session('user')['username'] ?? ''));
-        $waitlistsByUser = session('waitlists_by_user', []);
-        unset($waitlistsByUser[$username]);
-        session(['waitlists_by_user' => $waitlistsByUser]);
-        session()->forget('waitlist');
+        $this->cancelActiveWaitlistForCurrentUser();
 
         return redirect()->route('waiting-list')
             ->with('notice', 'Your waiting list entry has been removed.');
+    }
+
+    private function cancelActiveWaitlistForCurrentUser(): void
+    {
+        $sessionUser = session('user', []);
+        $userId = $sessionUser['id'] ?? null;
+        $username = strtolower(trim((string) ($sessionUser['username'] ?? '')));
+
+        if ($userId || $username !== '') {
+            $activeWaitlistManifests = Manifest::where(function ($query) use ($userId, $username) {
+                if ($userId) {
+                    $query->where('user_id', $userId);
+                }
+                if ($username !== '') {
+                    $query->orWhereRaw('LOWER(username) = ?', [$username]);
+                }
+            })
+                ->where('is_waitlist', true)
+                ->where('active_for_user', true)
+                ->get();
+
+            foreach ($activeWaitlistManifests as $manifest) {
+                $manifest->active_for_user = false;
+                if (in_array($manifest->status, ['Waiting', 'Moved to seat'], true)) {
+                    if (self::manifestOccupiesSeats($manifest)) {
+                        $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
+                        self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
+                    }
+                    $manifest->status = 'Cancelled';
+                    PassengerTransaction::where('ref', $manifest->ref)
+                        ->update(['status' => 'Cancelled']);
+                }
+                $manifest->save();
+            }
+        }
+        session()->forget('waitlist');
     }
 
     // ---------------------------------------------------------------
     // CARGO RESERVATION
     // ---------------------------------------------------------------
 
-    public function cargoForm($id)
+    public function cargoForm($tripId)
     {
-        return view('passenger.cargo-form', ['trip' => $this->findTrip($id)]);
+        $trip = $this->findTrip($tripId);
+
+        if (! (session('show_ticket') && session('cargo'))) {
+            if ($conflict = self::activeBookingConflictMessage()) {
+                return redirect()->route('schedules')
+                    ->withErrors(['booking' => $conflict]);
+            }
+
+            if ($trip['departed'] || in_array($trip['status'], self::CLOSED_TRIP_STATUSES, true)) {
+                return redirect()->route('schedules')
+                    ->withErrors(['trip' => 'This trip is no longer available for cargo booking.']);
+            }
+        }
+
+        return view('passenger.cargo-form', ['trip' => $trip]);
     }
 
-    public function cargoStore(Request $request, $id)
+    public function cargoStore(Request $request, $tripId)
     {
-        $trip = $this->findTrip($id);
+        $trip = $this->findTrip($tripId);
 
-        $data = $request->validate([
+        if ($conflict = self::activeBookingConflictMessage()) {
+            return redirect()->route('schedules')
+                ->withErrors(['booking' => $conflict]);
+        }
+
+        if ($trip['departed'] || in_array($trip['status'], self::CLOSED_TRIP_STATUSES, true)) {
+            return redirect()->route('schedules')
+                ->withErrors(['trip' => 'This trip is no longer available for cargo booking.']);
+        }
+
+        $formData = $request->validate([
             'sender_name' => 'required|string|max:100',
             'sender_contact' => 'required|string|max:20',
             'receiver_name' => 'required|string|max:100',
@@ -328,63 +453,78 @@ class PassengerController extends Controller
             'cargo_qty.*' => 'nullable|integer|min:1|max:99',
         ]);
 
-        $items = $this->cargoItems($data);
+        $cargoItemList = $this->parseCargoItems($formData);
 
-        if (count($items) === 0) {
+        if (count($cargoItemList) === 0) {
             return back()->withErrors(['cargo_name' => 'Please add at least one cargo item.'])->withInput();
         }
 
-        $formattedItems = array_map(fn ($i) => $i['name'].' ('.$i['qty'].')', $items);
-        $qty = array_sum(array_column($items, 'qty'));
-        $number = $this->nextNumber('cargo_counter', 110);
-        $ref = sprintf('0000-%05d', $number);
+        $formattedCargoItems = array_map(fn (array $item) => $item['name'].' ('.$item['qty'].')', $cargoItemList);
+        $totalQuantity = array_sum(array_column($cargoItemList, 'qty'));
+        $referenceCode = $this->nextReferenceCode('cargo');
+
+        $sessionUser = session('user', []);
+        $username = strtolower((string) ($sessionUser['username'] ?? ''));
 
         $cargoTicket = [
             'type' => 'cargo',
-            'ref' => $ref,
-            'sender' => $data['sender_name'],
-            'sender_contact' => $data['sender_contact'],
-            'receiver' => $data['receiver_name'],
-            'receiver_contact' => $data['receiver_contact'],
-            'items' => implode(', ', $formattedItems),
-            'qty' => $qty,
+            'ref' => $referenceCode,
+            'sender' => $formData['sender_name'],
+            'sender_contact' => $formData['sender_contact'],
+            'receiver' => $formData['receiver_name'],
+            'receiver_contact' => $formData['receiver_contact'],
+            'items' => implode(', ', $formattedCargoItems),
+            'qty' => $totalQuantity,
             'route' => $trip['from'].' → '.$trip['to'],
             'departure' => strtoupper($trip['departure']),
             'lantsa' => $trip['lantsa'],
-            'fee' => $qty * self::CARGO_FEE,
+            'fee' => $totalQuantity * self::CARGO_FEE,
             'status' => 'Pending',
         ];
 
-        $customCargos = session('custom_cargos', []);
-        array_unshift($customCargos, $cargoTicket);
+        Cargo::create([
+            'ref' => $referenceCode,
+            'user_id' => $sessionUser['id'] ?? null,
+            'trip_code' => $trip['id'],
+            'sender' => $formData['sender_name'],
+            'sender_contact' => $formData['sender_contact'],
+            'receiver' => $formData['receiver_name'],
+            'receiver_contact' => $formData['receiver_contact'],
+            'items' => implode(', ', $formattedCargoItems),
+            'qty' => $totalQuantity,
+            'route' => $trip['from'].' → '.$trip['to'],
+            'departure' => strtoupper($trip['departure']),
+            'lantsa' => $trip['lantsa'],
+            'fee' => $totalQuantity * self::CARGO_FEE,
+            'status' => 'Pending',
+        ]);
 
-        $customTx = session('passenger_transactions', []);
-        array_unshift($customTx, [
-            'id' => 'TX-'.(10 + count($customTx)),
-            'ref' => $ref,
+        Trip::where('code', $trip['id'])->increment('cargo_count', $totalQuantity);
+
+        PassengerTransaction::create([
+            'tx_code' => $this->nextTransactionCode(),
+            'user_id' => $sessionUser['id'] ?? null,
+            'username' => $username ?: null,
+            'ref' => $referenceCode,
             'category' => 'Cargo Delivery',
             'type' => 'cargo',
-            'name' => $data['sender_name'],
-            'sender' => $data['sender_name'],
-            'sender_contact' => $data['sender_contact'],
-            'receiver' => $data['receiver_name'],
-            'receiver_contact' => $data['receiver_contact'],
+            'name' => $formData['sender_name'],
+            'sender' => $formData['sender_name'],
+            'sender_contact' => $formData['sender_contact'],
+            'receiver' => $formData['receiver_name'],
+            'receiver_contact' => $formData['receiver_contact'],
             'route' => $trip['from'].' → '.$trip['to'],
             'date' => $trip['date'].', '.strtoupper($trip['departure']),
             'lantsa' => $trip['lantsa'],
             'passengers' => 0,
-            'cargo_qty' => $qty,
-            'qty' => $qty,
-            'items' => implode(', ', $formattedItems),
-            'total' => $qty * self::CARGO_FEE,
+            'cargo_qty' => $totalQuantity,
+            'qty' => $totalQuantity,
+            'items' => implode(', ', $formattedCargoItems),
+            'total' => $totalQuantity * self::CARGO_FEE,
             'status' => 'Pending',
         ]);
 
-        session([
-            'custom_cargos' => $customCargos,
-            'passenger_transactions' => $customTx,
-            'cargo' => $cargoTicket,
-        ]);
+        session(['cargo' => $cargoTicket]);
 
         return redirect()->route('cargo.form', $trip['id'])->with('show_ticket', true);
     }
@@ -396,17 +536,17 @@ class PassengerController extends Controller
     public function notifications()
     {
         return view('passenger.notifications', [
-            'notifications' => SampleData::passengerNotifications(),
+            'notifications' => self::passengerNotifications(),
         ]);
     }
 
-    public function notificationRead(string $id)
+    public function notificationRead(string $notificationId)
     {
-        $read = session('passenger_notif_read', []);
-        if (! in_array($id, $read, true)) {
-            $read[] = $id;
+        $readIds = session('passenger_notif_read', []);
+        if (! in_array($notificationId, $readIds, true)) {
+            $readIds[] = $notificationId;
         }
-        session(['passenger_notif_read' => $read]);
+        session(['passenger_notif_read' => $readIds]);
 
         return redirect()->route('passenger.notifications')
             ->with('status', 'Notification marked as read.');
@@ -422,24 +562,30 @@ class PassengerController extends Controller
 
     public function profile()
     {
-        $baseUser = session('user', [
-            'name' => 'Robert Zabala',
-            'username' => 'robertzabala',
-            'email' => 'passenger@sursea.example',
-            'contact' => '09123123123',
+        $passengerUser = session('user', [
+            'name' => '',
+            'username' => '',
+            'email' => '',
+            'contact' => '',
         ]);
-        $profileUser = array_merge($baseUser, session('passenger_profile', []));
+
+        if (! empty($passengerUser['id'])) {
+            $databaseUser = User::find($passengerUser['id']);
+            if ($databaseUser) {
+                $passengerUser = self::userToArray($databaseUser);
+            }
+        }
 
         return view('passenger.profile', [
-            'user' => $profileUser,
-            'transactions' => SampleData::passengerTransactions(),
-            'activities' => SampleData::passengerActivityLog(),
+            'user' => $passengerUser,
+            'transactions' => self::passengerTransactions(),
+            'activities' => self::passengerActivityLog(),
         ]);
     }
 
     public function profileSave(Request $request)
     {
-        $data = $request->validate([
+        $formData = $request->validate([
             'name' => 'required|string|max:100',
             'username' => 'required|string|max:60',
             'email' => 'required|email|max:100',
@@ -448,14 +594,59 @@ class PassengerController extends Controller
             'emergency_contact' => 'nullable|string|max:100',
         ]);
 
-        session(['passenger_profile' => $data]);
+        $passengerUser = self::currentUser();
+        if ($passengerUser) {
+            $duplicateUsername = User::whereRaw('LOWER(username) = ?', [strtolower(trim($formData['username']))])
+                ->where('id', '!=', $passengerUser->id)
+                ->exists();
+            if ($duplicateUsername) {
+                return redirect()->back()
+                    ->withErrors(['username' => 'That username is already used by another account.'])
+                    ->withInput();
+            }
 
-        $user = session('user', []);
-        $user['name'] = $data['name'];
-        $user['username'] = $data['username'];
-        $user['email'] = $data['email'];
-        $user['contact'] = $data['contact'];
-        session(['user' => $user]);
+            $duplicateEmail = User::whereRaw('LOWER(email) = ?', [strtolower(trim($formData['email']))])
+                ->where('id', '!=', $passengerUser->id)
+                ->exists();
+            if ($duplicateEmail) {
+                return redirect()->back()
+                    ->withErrors(['email' => 'That email address is already used by another account.'])
+                    ->withInput();
+            }
+
+            $previousUsername = strtolower(trim((string) $passengerUser->username));
+            $newUsername = trim($formData['username']);
+            $normalizedNewUsername = strtolower($newUsername);
+
+            $passengerUser->update([
+                'name' => $formData['name'],
+                'username' => $newUsername,
+                'email' => $formData['email'],
+                'contact' => $formData['contact'],
+                'address' => $formData['address'] ?? $passengerUser->address,
+                'emergency_contact' => $formData['emergency_contact'] ?? $passengerUser->emergency_contact,
+            ]);
+
+            if ($previousUsername !== '' && $previousUsername !== $normalizedNewUsername) {
+                Manifest::where(function ($query) use ($passengerUser, $previousUsername) {
+                    $query->where('user_id', $passengerUser->id)
+                        ->orWhereRaw('LOWER(username) = ?', [$previousUsername]);
+                })->update([
+                    'user_id' => $passengerUser->id,
+                    'username' => $normalizedNewUsername,
+                ]);
+
+                PassengerTransaction::where(function ($query) use ($passengerUser, $previousUsername) {
+                    $query->where('user_id', $passengerUser->id)
+                        ->orWhereRaw('LOWER(username) = ?', [$previousUsername]);
+                })->update([
+                    'user_id' => $passengerUser->id,
+                    'username' => $normalizedNewUsername,
+                ]);
+            }
+
+            session(['user' => self::userToArray($passengerUser)]);
+        }
 
         return redirect()->route('passenger.profile', ['tab' => 'settings'])
             ->with('status', 'Passenger profile details updated.');
@@ -463,11 +654,22 @@ class PassengerController extends Controller
 
     public function profilePassword(Request $request)
     {
-        $request->validate([
+        $formData = $request->validate([
             'current_password' => 'required|string',
-            'password' => 'nullable|string|min:6|confirmed',
-            'new_password' => 'nullable|string|min:6|confirmed',
+            'password' => 'required_without:new_password|nullable|string|min:6|confirmed',
+            'new_password' => 'required_without:password|nullable|string|min:6|confirmed',
         ]);
+
+        $newPassword = $formData['new_password'] ?? $formData['password'] ?? null;
+        $passengerUser = self::currentUser();
+
+        if (! $passengerUser || ! Hash::check($formData['current_password'], $passengerUser->password)) {
+            return redirect()->back()
+                ->withErrors(['current_password' => 'Your current password is incorrect.']);
+        }
+
+        $passengerUser->password = Hash::make((string) $newPassword);
+        $passengerUser->save();
 
         return redirect()->route('passenger.profile', ['tab' => 'security'])
             ->with('status', 'Your account password has been updated.');
@@ -475,83 +677,166 @@ class PassengerController extends Controller
 
     public function profileSettings(Request $request)
     {
-        session([
-            'passenger_prefs' => [
-                'sms_alerts' => $request->boolean('sms_alerts'),
-                'email_receipts' => $request->boolean('email_receipts'),
-                'waitlist_auto' => $request->boolean('waitlist_auto'),
-            ],
-        ]);
+        $preferences = [
+            'sms_alerts' => $request->boolean('sms_alerts'),
+            'email_receipts' => $request->boolean('email_receipts'),
+            'waitlist_auto' => $request->boolean('waitlist_auto'),
+        ];
+
+        $passengerUser = self::currentUser();
+        if ($passengerUser) {
+            $passengerUser->preferences = $preferences;
+            $passengerUser->save();
+        }
+
+        session(['passenger_prefs' => $preferences]);
 
         return redirect()->route('passenger.profile')
             ->with('status', 'Notification and booking preferences saved.');
     }
 
-    public function transactionDelete(string $ref)
+    public function transactionDelete(string $referenceCode)
     {
-        $deleted = session('deleted_passenger_tx', []);
-        if (! in_array($ref, $deleted, true)) {
-            $deleted[] = $ref;
+        $username = strtolower(trim((string) (session('user.username') ?? '')));
+        $userId = session('user.id');
+
+        if (! $userId && $username === '') {
+            return redirect()->route('passenger.profile');
         }
-        session(['deleted_passenger_tx' => $deleted]);
+
+        $ownerMatch = function ($query) use ($userId, $username) {
+            if ($userId) {
+                $query->where('user_id', $userId);
+            }
+            if ($username !== '') {
+                $query->orWhereRaw('LOWER(username) = ?', [$username]);
+            }
+        };
+
+        $transaction = PassengerTransaction::where('ref', $referenceCode)
+            ->where($ownerMatch)
+            ->first();
+
+        if (! $transaction) {
+            return redirect()->route('passenger.profile')
+                ->withErrors(['transaction' => 'Transaction '.$referenceCode.' could not be found.']);
+        }
+
+        $manifests = Manifest::where('ref', $referenceCode)
+            ->where($ownerMatch)
+            ->get();
+
+        foreach ($manifests as $manifest) {
+            if (self::manifestOccupiesSeats($manifest) && $manifest->status !== 'Checked in') {
+                $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
+                self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
+            }
+            $manifest->active_for_user = false;
+            if (! in_array($manifest->status, ['Checked in', 'Completed'], true)) {
+                $manifest->status = 'Cancelled';
+            }
+            $manifest->save();
+        }
+
+        $cargoQuery = Cargo::where('ref', $referenceCode);
+        if ($userId) {
+            $cargoQuery->where(function ($q) use ($userId) {
+                $q->where('user_id', $userId)->orWhereNull('user_id');
+            });
+        }
+        $cargos = $cargoQuery->get();
+        foreach ($cargos as $cargo) {
+            if (! in_array($cargo->status, ['Cancelled', 'Failed', 'Delivered'], true)) {
+                $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
+                self::adjustTripCargoCount($trip, -((int) $cargo->qty));
+            }
+            $cargo->delete();
+        }
+
+        $transaction->delete();
+
+        foreach (['reservation', 'waitlist', 'cargo'] as $sessionKey) {
+            if ((session($sessionKey.'.ref') ?? '') === $referenceCode) {
+                session()->forget($sessionKey);
+            }
+        }
 
         return redirect()->route('passenger.profile')
-            ->with('status', 'Transaction '.$ref.' removed from your history.');
+            ->with('status', 'Transaction '.$referenceCode.' removed from your history.');
     }
 
     // ---------------------------------------------------------------
     // SMALL HELPERS
     // ---------------------------------------------------------------
 
-    private function findTrip($id): array
+    private function findTrip($tripId): array
     {
-        $trip = SampleData::trips()[(int) $id] ?? null;
+        $allTrips = self::trips();
+        $trip = $allTrips[$tripId] ?? $allTrips[(int) $tripId] ?? null;
         abort_if($trip === null, 404);
 
         return $trip;
     }
 
-    private function nextNumber(string $key, int $start): int
+    private function nextReferenceCode(string $recordType): string
     {
-        $number = session($key, $start) + 1;
-        session([$key => $number]);
-
-        return $number;
-    }
-
-    private function cargoItems(array $data): array
-    {
-        $items = [];
-
-        foreach (($data['cargo_name'] ?? []) as $index => $name) {
-            $name = trim((string) $name);
-            if ($name === '') {
-                continue;
-            }
-            $qty = (int) ($data['cargo_qty'][$index] ?? 1);
-            $items[] = ['name' => $name, 'qty' => $qty > 0 ? $qty : 1];
+        if ($recordType === 'cargo') {
+            return self::generateReferenceCode(Cargo::class, self::CARGO_TICKET_PREFIX);
         }
 
-        return $items;
+        return self::generateReferenceCode(Manifest::class, self::PASSENGER_TICKET_PREFIX);
     }
 
-    private function passengerTicket(array $trip, array $data, string $ref, bool $isWaitlist): array
+    private function nextTransactionCode(): string
     {
-        $items = $this->cargoItems($data);
-        $cargoQty = array_sum(array_column($items, 'qty'));
-        $passengers = (int) $data['passengers'];
+        $nextNumber = PassengerTransaction::count() + 10;
+        do {
+            $transactionCode = 'TX-'.$nextNumber++;
+        } while (PassengerTransaction::where('tx_code', $transactionCode)->exists());
+
+        return $transactionCode;
+    }
+
+    private function parseCargoItems(array $formData): array
+    {
+        $cargoItems = [];
+
+        foreach (($formData['cargo_name'] ?? []) as $index => $cargoName) {
+            $cargoName = trim((string) $cargoName);
+            if ($cargoName === '') {
+                continue;
+            }
+            $cargoQuantity = (int) ($formData['cargo_qty'][$index] ?? 1);
+            $cargoItems[] = [
+                'name' => $cargoName,
+                'qty' => $cargoQuantity > 0 ? $cargoQuantity : 1,
+            ];
+        }
+
+        return $cargoItems;
+    }
+
+    private function buildPassengerTicket(array $trip, array $formData, string $referenceCode, bool $isWaitlist): array
+    {
+        $cargoItemList = $this->parseCargoItems($formData);
+        $totalCargoQuantity = array_sum(array_column($cargoItemList, 'qty'));
+        $passengerCount = (int) $formData['passengers'];
+
+        $usedSeats = max(0, ($trip['seats'] ?? 40) - ($trip['left'] ?? 0));
+        $trip['capacity_text'] = $trip['capacity_text'] ?? ($usedSeats.'/'.($trip['seats'] ?? 40));
 
         return [
             'type' => 'passenger',
-            'ref' => $ref,
-            'name' => $data['name'],
-            'passengers' => $passengers,
-            'cargo_qty' => $cargoQty,
+            'ref' => $referenceCode,
+            'name' => $formData['name'],
+            'passengers' => $passengerCount,
+            'cargo_qty' => $totalCargoQuantity,
             'route' => $trip['short'].', '.$trip['date'].', '.$trip['departure'],
             'lantsa' => $trip['lantsa'],
-            'contact' => $data['contact'],
-            'total' => ($passengers * self::PASSENGER_FARE) + ($cargoQty * self::CARGO_FEE),
+            'contact' => $formData['contact'],
+            'total' => ($passengerCount * self::PASSENGER_FARE) + ($totalCargoQuantity * self::CARGO_FEE),
             'waitlist' => $isWaitlist,
+            'status' => $isWaitlist ? 'Waiting' : 'Reserved',
             'trip' => $trip,
         ];
     }

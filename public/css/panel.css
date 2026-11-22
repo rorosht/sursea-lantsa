@@ -242,8 +242,7 @@
     letter-spacing: 0.08em;
     color: var(--muted);
 }
-.page-head h1,
-.review-title h1 {
+.page-head h1 {
     font-size: 2rem;
     font-weight: 600;
     line-height: 1.2;
@@ -257,24 +256,6 @@
     margin-top: 8px;
 }
 
-.lantsa-select {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    border: 1px solid #c9d2de;
-    border-radius: 14px;
-    padding: 10px 16px;
-    flex-shrink: 0;
-}
-.lantsa-select small {
-    display: block;
-    font-size: 0.6rem;
-    color: var(--muted);
-    letter-spacing: 0.05em;
-}
-.lantsa-select strong {
-    font-size: 0.95rem;
-}
 .head-filters {
     display: inline-flex;
     align-items: center;
@@ -514,153 +495,6 @@ table.data tfoot td {
 }
 .daily-list dd {
     font-weight: 600;
-}
-
-/* ---------- review operator ---------- */
-.back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.8rem;
-    color: var(--blue);
-    margin-bottom: 14px;
-}
-.back-link .icon {
-    width: 15px;
-    height: 15px;
-}
-.review-title {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-}
-.review-grid {
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 22px;
-    margin-top: 22px;
-    align-items: start;
-}
-.white-card {
-    background: #fff;
-    border-radius: 12px;
-    padding: 18px 20px;
-    margin-bottom: 16px;
-    display: grid;
-    gap: 4px;
-}
-.white-card h3 {
-    font-size: 1.15rem;
-    font-weight: 600;
-}
-.white-card p {
-    font-size: 0.85rem;
-}
-.info-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px 24px;
-    padding: 0 4px;
-}
-.info-grid small {
-    display: block;
-    font-size: 0.72rem;
-    color: var(--muted);
-}
-.info-grid strong {
-    font-size: 0.85rem;
-    font-weight: 600;
-}
-.doc-list {
-    display: grid;
-    gap: 10px;
-}
-.doc-item {
-    background: #fff;
-    border-radius: 10px;
-    padding: 12px 16px;
-    display: grid;
-    grid-template-columns: 32px 1fr auto;
-    align-items: center;
-    gap: 10px;
-}
-.doc-item > div {
-    min-width: 0;
-}
-.doc-item strong {
-    display: block;
-    font-size: 0.85rem;
-}
-.doc-item small {
-    color: var(--muted);
-    font-size: 0.72rem;
-}
-.doc-icon {
-    color: var(--blue);
-}
-.doc-view {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8rem;
-    font-weight: 500;
-}
-.doc-view .icon {
-    width: 15px;
-    height: 15px;
-}
-
-.check-line {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.82rem;
-    font-weight: 500;
-    margin: 12px 0;
-}
-.check-line input {
-    width: 18px;
-    height: 18px;
-    accent-color: #1e6a49;
-}
-.note-label {
-    display: block;
-    font-size: 0.72rem;
-    color: var(--muted);
-    margin: 14px 0 6px;
-}
-.box textarea {
-    width: 100%;
-    padding: 12px;
-    border: 1px solid #c9d2de;
-    border-radius: 8px;
-    resize: vertical;
-    font-family: inherit;
-    font-size: 0.82rem;
-    margin-bottom: 14px;
-}
-.review-right .btn-block {
-    margin-bottom: 10px;
-    font-size: 0.85rem;
-}
-.small-note {
-    font-size: 0.75rem;
-    color: var(--muted);
-}
-.timeline {
-    display: grid;
-    gap: 14px;
-    margin-top: 14px;
-}
-.timeline strong {
-    display: block;
-    font-size: 0.82rem;
-    font-weight: 600;
-}
-.timeline small {
-    color: var(--muted);
-    font-size: 0.75rem;
 }
 
 /* ---------- settings ---------- */
@@ -1156,18 +990,6 @@ table.data td .inline-action-form {
 }
 .panel-tab-pane.active {
     display: block;
-}
-.policy-check {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    cursor: pointer;
-}
-.policy-check input {
-    width: 18px;
-    height: 18px;
-    margin-top: 2px;
-    accent-color: var(--blue);
 }
 
 /* ---------- responsive screens ---------- */

@@ -5,12 +5,7 @@
 
 @section('content')
 @php
-    $managedAccounts = session('admin_managed_accounts', [
-        ['id' => 'ACC-1', 'name' => 'Administrator', 'email' => 'admin@sursea.example', 'role' => 'Admin', 'status' => 'Active'],
-        ['id' => 'ACC-2', 'name' => 'Isla Norte Operator', 'email' => 'islanorte@sursea.example', 'role' => 'Operator', 'status' => 'Active'],
-        ['id' => 'ACC-3', 'name' => 'Marajaw Operator', 'email' => 'marajaw@sursea.example', 'role' => 'Operator', 'status' => 'Active'],
-        ['id' => 'ACC-4', 'name' => 'Robert Zabala', 'email' => 'passenger@sursea.example', 'role' => 'Passenger', 'status' => 'Active'],
-    ]);
+    $managedAccounts = $managedAccounts ?? \App\Http\Controllers\Controller::managedAccounts();
 @endphp
 
 <div class="page-head">
@@ -170,7 +165,7 @@
                             <td><strong>{{ $acc['name'] }}</strong></td>
                             <td>{{ $acc['email'] }}</td>
                             <td><span class="badge blue">{{ $acc['role'] }}</span></td>
-                            <td><span class="badge {{ \App\Support\SampleData::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
+                            <td><span class="badge {{ \App\Http\Controllers\Controller::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
                             <td>
                                 @if($acc['email'] !== 'admin@sursea.example')
                                     <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">

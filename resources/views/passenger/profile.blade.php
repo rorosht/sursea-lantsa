@@ -149,7 +149,7 @@
                                 </td>
                                 <td><strong>₱{{ $tx['total'] }}</strong></td>
                                 <td>
-                                    <span class="badge {{ \App\Support\SampleData::badge($tx['status']) }}">{{ $tx['status'] }}</span>
+                                    <span class="badge {{ \App\Http\Controllers\Controller::badge($tx['status']) }}">{{ $tx['status'] }}</span>
                                 </td>
                                 <td class="right">
                                     <div class="tx-action-row">
@@ -208,16 +208,20 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($activities as $act)
+                        @forelse($activities as $act)
                             <tr>
                                 <td><strong>{{ $act[0] }}</strong></td>
                                 <td>{{ $act[1] }}</td>
                                 <td><span class="badge plain grey">{{ $act[2] }}</span></td>
                                 <td class="right">
-                                    <span class="badge {{ \App\Support\SampleData::badge($act[3]) }}">{{ $act[3] }}</span>
+                                    <span class="badge {{ \App\Http\Controllers\Controller::badge($act[3]) }}">{{ $act[3] }}</span>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="4" class="empty">No account activity recorded yet.</td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>

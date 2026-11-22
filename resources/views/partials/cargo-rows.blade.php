@@ -1,7 +1,7 @@
 @php
     $oldNames = old('cargo_name');
     $oldQtys = old('cargo_qty');
-    $defaults = $defaults ?? [['name' => 'Bag', 'qty' => 1], ['name' => 'Box', 'qty' => 1]];
+    $defaults = $defaults ?? [['name' => '', 'qty' => 1]];
 @endphp
 
 <div class="cargo-rows" id="cargoRows">

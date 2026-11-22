@@ -30,11 +30,11 @@
 
             <div class="field">
                 <label for="name">Name</label>
-                <input type="text" id="name" name="name" value="{{ old('name', session('user')['name']) }}" required>
+                <input type="text" id="name" name="name" value="{{ old('name', session('user.name', '')) }}" required>
             </div>
             <div class="field">
                 <label for="contact">Contact Number</label>
-                <input type="text" id="contact" name="contact" value="{{ old('contact', session('user')['contact']) }}" required>
+                <input type="text" id="contact" name="contact" value="{{ old('contact', session('user.contact', '')) }}" required>
             </div>
             <div class="field">
                 <label for="passengers">Number of Passengers</label>

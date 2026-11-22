@@ -53,7 +53,7 @@
 
     {{-- Notification list --}}
     <div class="notif-card-list" id="passengerNotifList">
-        @foreach($notifications as $notif)
+        @forelse($notifications as $notif)
             <article
                 class="notif-card {{ $notif['status'] === 'Unread' ? 'is-unread' : '' }}"
                 data-notif-status="{{ $notif['status'] }}"
@@ -74,7 +74,7 @@
                         <h3>{{ $notif['title'] }}</h3>
                         <div class="badges">
                             <span class="badge plain grey">{{ $notif['type'] }}</span>
-                            <span class="badge {{ \App\Support\SampleData::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
                         </div>
                     </div>
                     <p>{{ $notif['detail'] }}</p>
@@ -87,7 +87,9 @@
                     </a>
                 </div>
             </article>
-        @endforeach
+        @empty
+            <p class="empty">No notifications yet.</p>
+        @endforelse
     </div>
 </div>
 

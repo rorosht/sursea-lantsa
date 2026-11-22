@@ -6,7 +6,14 @@
 @section('content')
 @php
     $user = session('user');
-    $vesselName = $user['lantsa'] ?? 'MV Isla Norte';
+    $vesselName = $user['lantsa'] ?? 'Assigned Vessel';
+    $opTrips = \App\Http\Controllers\Controller::tripScheduleRecords($user['lantsa'] ?? null);
+    $opCompletedTrips = count(array_filter($opTrips, fn ($t) => ($t['status'] ?? '') === 'Completed'));
+    $opCheckedInPax = array_sum(array_map(
+        fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0,
+        \App\Http\Controllers\Controller::manifestRecords($user['lantsa'] ?? null)
+    ));
+    $opCargoTotal = array_sum(array_column(\App\Http\Controllers\Controller::cargoRecords($user['lantsa'] ?? null), 'qty'));
 @endphp
 
 <div class="page-head">
@@ -62,14 +69,14 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($trips as $trip)
+                @forelse($trips as $trip)
                     <tr>
                         <td><strong>{{ $trip[0] }}</strong></td>
                         <td class="muted">{{ $trip[1] }}</td>
                         <td><strong>{{ $trip[2] }}</strong></td>
                         <td class="{{ $trip[3] === 'Full' || $trip[3] === '2 left' ? 'warn-text' : '' }}"><strong>{{ $trip[3] }}</strong></td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($trip[4]) }}">{{ $trip[4] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($trip[4]) }}">{{ $trip[4] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -78,7 +85,11 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="6" class="muted">No trips scheduled yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
@@ -97,15 +108,17 @@
         </div>
 
         <div class="lantsa-list">
-            @foreach(array_slice(\App\Support\SampleData::waitlistRecords(), 0, 3) as $wl)
+            @forelse(array_slice(\App\Http\Controllers\Controller::waitlistRecords($user['lantsa'] ?? null), 0, 3) as $wl)
                 <div class="lantsa-item">
                     <div>
                         <strong>#{{ $wl['position'] }} · {{ $wl['name'] }} ({{ $wl['passengers'] }} pax)</strong>
                         <small>{{ $wl['route'] }} · Ref {{ $wl['ref'] }}</small>
                     </div>
-                    <span class="badge {{ \App\Support\SampleData::badge($wl['status']) }}">{{ $wl['status'] }}</span>
+                    <span class="badge {{ \App\Http\Controllers\Controller::badge($wl['status']) }}">{{ $wl['status'] }}</span>
                 </div>
-            @endforeach
+            @empty
+                <p class="muted">No passengers on the waiting list.</p>
+            @endforelse
         </div>
     </section>
 
@@ -113,9 +126,9 @@
         <h2>Daily summary</h2>
         <p class="subtitle">Today’s operational snapshot for {{ $vesselName }}.</p>
         <dl class="daily-list">
-            <div><dt>Trips completed</dt><dd>2 / 6</dd></div>
-            <div><dt>Passengers checked in</dt><dd>96</dd></div>
-            <div><dt>Cargo registered</dt><dd>29</dd></div>
+            <div><dt>Trips completed</dt><dd>{{ $opCompletedTrips }} / {{ count($opTrips) }}</dd></div>
+            <div><dt>Passengers checked in</dt><dd>{{ $opCheckedInPax }}</dd></div>
+            <div><dt>Cargo registered</dt><dd>{{ $opCargoTotal }}</dd></div>
         </dl>
         <a href="{{ route('operator.reports.export') }}" class="btn btn-blue btn-block">
             Export daily report @include('partials.icon', ['name' => 'download'])

@@ -34,11 +34,11 @@
             </div>
             <div class="field">
                 <label for="receiver_name">Receiver Name</label>
-                <input type="text" id="receiver_name" name="receiver_name" value="{{ old('receiver_name', 'Earl Fermillan') }}" required>
+                <input type="text" id="receiver_name" name="receiver_name" value="{{ old('receiver_name') }}" placeholder="Enter receiver full name" required>
             </div>
             <div class="field">
                 <label for="receiver_contact">Receiver Contact Number</label>
-                <input type="text" id="receiver_contact" name="receiver_contact" value="{{ old('receiver_contact', '09123123123') }}" required>
+                <input type="text" id="receiver_contact" name="receiver_contact" value="{{ old('receiver_contact') }}" placeholder="Enter receiver contact number" required>
             </div>
 
             <button type="submit" class="btn btn-dark btn-lg">Reserved Delivery Now</button>
@@ -48,7 +48,7 @@
             <h2 class="with-icon">@include('partials.icon', ['name' => 'box']) Cargo Delivery Details</h2>
             <p class="hint">Add Cargo Details items to transport</p>
 
-            @include('partials.cargo-rows', ['defaults' => [['name' => 'Box of Coca Cola', 'qty' => 5], ['name' => 'Box of Sprite', 'qty' => 4]]])
+            @include('partials.cargo-rows')
         </div>
     </form>
 </div>

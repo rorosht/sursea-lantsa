@@ -16,17 +16,17 @@
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <p class="stat-label">Completed trips</p>
-        <p class="stat-number">18 / 48</p>
+        <p class="stat-number">{{ $report['Trips completed'] ?? '0 / 0' }}</p>
         <p class="stat-note">Scheduled crossings today</p>
     </div>
     <div class="stat-card">
         <p class="stat-label">Passengers checked in</p>
-        <p class="stat-number">624</p>
+        <p class="stat-number">{{ $report['Passengers checked in'] ?? '0' }}</p>
         <p class="stat-note">Across completed trips</p>
     </div>
     <div class="stat-card">
         <p class="stat-label">Cargo registered</p>
-        <p class="stat-number">86</p>
+        <p class="stat-number">{{ $report['Cargo registered'] ?? '0' }}</p>
         <p class="stat-note">Items across the network</p>
     </div>
 </div>
@@ -37,8 +37,6 @@
         <select class="input-select small-select" aria-label="Filter route activity">
             <option>Today · All operators</option>
             <option>This week · All operators</option>
-            <option>MV Isla Norte</option>
-            <option>MV Marajaw</option>
         </select>
     </div>
 
@@ -58,7 +56,7 @@
                     $totalPassengers = 0;
                     $totalCargo = 0;
                 @endphp
-                @foreach($routes as $row)
+                @forelse($routes as $row)
                     @php
                         $totalTrips += (int) $row[1];
                         $totalPassengers += (int) $row[2];
@@ -70,7 +68,11 @@
                         <td>{{ $row[2] }}</td>
                         <td>{{ $row[3] }}</td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="4" class="muted">No route activity recorded yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
             <tfoot>
                 <tr>
@@ -86,13 +88,13 @@
 
 <section class="box cream">
     <h2>Trip completion today</h2>
-    <p class="subtitle">18 completed of 48 scheduled crossings</p>
+    <p class="subtitle">{{ $report['Trips completed'] ?? '0 / 0' }} scheduled crossings completed</p>
     <div class="progress">
-        <span style="width: 37.5%"></span>
+        <span style="width: {{ $totalTrips > 0 ? '100%' : '0%' }}"></span>
     </div>
     <div class="progress-text">
-        <strong>37.5% completed</strong>
-        <span>30 trips remaining · Example data</span>
+        <strong>{{ $totalTrips }} completed</strong>
+        <span>Network summary</span>
     </div>
 </section>
 @endsection

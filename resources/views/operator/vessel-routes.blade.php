@@ -5,12 +5,22 @@
 
 @section('content')
 @php
-    $routes = \App\Support\SampleData::operatorRoutes();
+    $user = session('user', []);
+    $vesselName = $user['lantsa'] ?? 'Assigned Vessel';
+    $businessName = $user['business'] ?? 'Operator Business';
+    $routes = \App\Http\Controllers\Controller::operatorRoutes();
     $routeRequests = array_values(array_filter(
-        \App\Support\SampleData::routeRequests(),
-        fn ($r) => ($r['lantsa'] ?? '') === 'MV Isla Norte' || ($r['operator'] ?? '') === 'Isla Norte Transport'
+        \App\Http\Controllers\Controller::routeRequests(),
+        fn ($r) => ($r['lantsa'] ?? '') === $vesselName || ($r['business'] ?? '') === $businessName
     ));
+    $places = \App\Http\Controllers\Controller::places();
 @endphp
+
+<datalist id="surseaPlacesList">
+    @foreach($places as $place)
+        <option value="{{ $place }}"></option>
+    @endforeach
+</datalist>
 
 <div class="page-head">
     <div>
@@ -32,8 +42,8 @@
             <p class="stat-label">Vessel</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number small">MV Isla Norte</p>
-        <p class="stat-note">Passenger &amp;Cargo · 40 seats</p>
+        <p class="stat-number small">{{ $vesselName }}</p>
+        <p class="stat-note">Passenger &amp; Cargo · 40 seats</p>
     </div>
     <div class="stat-card">
         <div class="stat-top">
@@ -58,7 +68,7 @@
     <div class="box-head">
         <div>
             <h2>Request new route approval</h2>
-            <p class="subtitle">Submit a new island route for MV Isla Norte to the administrator for review and approval.</p>
+            <p class="subtitle">Submit a new island route for {{ $vesselName }} to the administrator for review and approval.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" data-toggle-box="requestRouteBox">Close</button>
     </div>
@@ -67,25 +77,19 @@
         @csrf
         <div class="form-two">
             <div class="form-field">
-                <label for="req_route">Proposed route (Origin → Destination)</label>
-                <input type="text" id="req_route" name="route" placeholder="e.g. Surigao City → Basilisa" required>
+                <label for="req_origin">Origin</label>
+                <input type="text" id="req_origin" name="origin" list="surseaPlacesList" value="{{ old('origin') }}" placeholder="e.g. Surigao City" required>
             </div>
+            <div class="form-field">
+                <label for="req_destination">Destination</label>
+                <input type="text" id="req_destination" name="destination" list="surseaPlacesList" value="{{ old('destination') }}" placeholder="e.g. Basilisa" required>
+            </div>
+        </div>
+        <div class="form-two">
             <div class="form-field">
                 <label for="req_port">Via port / pier</label>
-                <input type="text" id="req_port" name="port" placeholder="e.g. Basilisa Port" required>
+                <input type="text" id="req_port" name="port" value="{{ old('port') }}" placeholder="e.g. Basilisa Port" required>
             </div>
-        </div>
-        <div class="form-two">
-            <div class="form-field">
-                <label for="req_fare">Proposed passenger fare</label>
-                <input type="text" id="req_fare" name="fare" value="₱150" required>
-            </div>
-            <div class="form-field">
-                <label for="req_cargo_fee">Proposed cargo fee</label>
-                <input type="text" id="req_cargo_fee" name="cargo_fee" value="₱25 / item" required>
-            </div>
-        </div>
-        <div class="form-two">
             <div class="form-field">
                 <label for="req_type">Lantsa service type for this route</label>
                 <select id="req_type" name="type" class="input-select" style="width: 100%;" required>
@@ -94,10 +98,20 @@
                     <option value="Cargo Only">Cargo Only</option>
                 </select>
             </div>
+        </div>
+        <div class="form-two">
             <div class="form-field">
-                <label for="req_notes">Operational notes / schedule frequency</label>
-                <input type="text" id="req_notes" name="notes" placeholder="e.g. Daily morning & afternoon trips">
+                <label for="req_fare">Proposed passenger fare</label>
+                <input type="text" id="req_fare" name="fare" value="{{ old('fare', '₱150') }}" required>
             </div>
+            <div class="form-field">
+                <label for="req_cargo_fee">Proposed cargo fee</label>
+                <input type="text" id="req_cargo_fee" name="cargo_fee" value="{{ old('cargo_fee', '₱25 / item') }}" required>
+            </div>
+        </div>
+        <div class="form-field">
+            <label for="req_notes">Operational notes / schedule frequency</label>
+            <input type="text" id="req_notes" name="notes" value="{{ old('notes') }}" placeholder="e.g. Daily morning & afternoon trips">
         </div>
         <button type="submit" class="btn btn-blue">Submit route request</button>
     </form>
@@ -108,7 +122,7 @@
     <div class="box-head">
         <div>
             <h2>Edit route details</h2>
-            <p class="subtitle">Update port assignment, fare, cargo fee, or route status.</p>
+            <p class="subtitle">Update origin, destination, port assignment, fare, cargo fee, or route status.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" data-toggle-box="editOperatorRouteBox">Close</button>
     </div>
@@ -118,12 +132,25 @@
         <input type="hidden" name="id" id="edit_route_id">
         <div class="form-two">
             <div class="form-field">
-                <label for="edit_route_name">Route</label>
-                <input type="text" id="edit_route_name" name="route" required>
+                <label for="edit_route_origin">Origin</label>
+                <input type="text" id="edit_route_origin" name="origin" list="surseaPlacesList" required>
             </div>
+            <div class="form-field">
+                <label for="edit_route_destination">Destination</label>
+                <input type="text" id="edit_route_destination" name="destination" list="surseaPlacesList" required>
+            </div>
+        </div>
+        <div class="form-two">
             <div class="form-field">
                 <label for="edit_route_port">Via port / pier</label>
                 <input type="text" id="edit_route_port" name="port" required>
+            </div>
+            <div class="form-field">
+                <label for="edit_route_status">Status</label>
+                <select id="edit_route_status" name="status" class="input-select" style="width: 100%;">
+                    <option value="Active">Active</option>
+                    <option value="Not Available">Not Available</option>
+                </select>
             </div>
         </div>
         <div class="form-two">
@@ -136,22 +163,13 @@
                 <input type="text" id="edit_route_cargo_fee" name="cargo_fee" required>
             </div>
         </div>
-        <div class="form-two">
-            <div class="form-field">
-                <label for="edit_route_type">Service type</label>
-                <select id="edit_route_type" name="type" class="input-select" style="width: 100%;">
-                    <option value="Passenger & Cargo">Passenger &amp; Cargo</option>
-                    <option value="Passenger Only">Passenger Only</option>
-                    <option value="Cargo Only">Cargo Only</option>
-                </select>
-            </div>
-            <div class="form-field">
-                <label for="edit_route_status">Status</label>
-                <select id="edit_route_status" name="status" class="input-select" style="width: 100%;">
-                    <option value="Active">Active</option>
-                    <option value="Not Available">Not Available</option>
-                </select>
-            </div>
+        <div class="form-field">
+            <label for="edit_route_type">Service type</label>
+            <select id="edit_route_type" name="type" class="input-select" style="width: 100%;">
+                <option value="Passenger & Cargo">Passenger &amp; Cargo</option>
+                <option value="Passenger Only">Passenger Only</option>
+                <option value="Cargo Only">Cargo Only</option>
+            </select>
         </div>
         <button type="submit" class="btn btn-blue">Save route changes</button>
     </form>
@@ -161,7 +179,7 @@
     <div class="box-head">
         <div>
             <h2>My approved routes</h2>
-            <p class="subtitle">Manage active island routes or edit port/fare assignments for MV Isla Norte.</p>
+            <p class="subtitle">Manage active island routes or edit port/fare assignments for {{ $vesselName }}.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" data-toggle-box="requestRouteBox">
             @include('partials.icon', ['name' => 'plus']) Add request route
@@ -192,7 +210,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($routes as $route)
+                @forelse($routes as $route)
                     @php
                         $fareDisplay = is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'];
                         $cargoFeeDisplay = is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'];
@@ -200,10 +218,10 @@
                     <tr>
                         <td><strong>{{ $route['route'] }}</strong></td>
                         <td>{{ $route['port'] }}</td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($route['type'] ?? 'Passenger & Cargo') }}">{{ $route['type'] ?? 'Passenger & Cargo' }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($route['type'] ?? 'Passenger & Cargo') }}">{{ $route['type'] ?? 'Passenger & Cargo' }}</span></td>
                         <td><strong>{{ $fareDisplay }}</strong></td>
                         <td>{{ $cargoFeeDisplay }}</td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($route['status']) }}">{{ $route['status'] }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($route['status']) }}">{{ $route['status'] }}</span></td>
                         <td>
                             <div class="action-group">
                                 <a href="{{ route('operator.module', 'trip-schedule') }}" class="btn btn-outline btn-sm">Schedule</a>
@@ -228,12 +246,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="7" class="muted">No approved routes yet. Request a route above for administrator review.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($routes) }} routes · Example data</p>
+    <p class="table-note">Showing {{ count($routes) }} routes</p>
 </section>
 
 <section class="box">
@@ -267,10 +289,10 @@
                         <td><strong>{{ $req['id'] }}</strong></td>
                         <td><strong>{{ $req['route'] }}</strong></td>
                         <td>{{ $req['port'] }}</td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span></td>
                         <td>{{ $reqFare }} · {{ $reqCargo }}</td>
                         <td>{{ $req['submitted'] ?? $req['requested_at'] ?? 'Today' }}</td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($req['status']) }}">{{ $req['status'] }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
                     </tr>
                 @empty
                     <tr>

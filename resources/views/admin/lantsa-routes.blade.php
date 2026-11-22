@@ -5,8 +5,8 @@
 
 @section('content')
 @php
-    $routeRequests = \App\Support\SampleData::routeRequests();
-    $pendingRouteReqs = \App\Support\SampleData::pendingRouteRequestsCount();
+    $routeRequests = \App\Http\Controllers\Controller::routeRequests();
+    $pendingRouteReqs = \App\Http\Controllers\Controller::pendingRouteRequestsCount();
 @endphp
 
 <div class="page-head">
@@ -29,7 +29,7 @@
             <p class="stat-label">Registered lantsas</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">{{ max(32, count($lantsas)) }}</p>
+        <p class="stat-number">{{ count($lantsas) }}</p>
         <p class="stat-note">Across all operators</p>
     </div>
     <div class="stat-card">
@@ -37,7 +37,7 @@
             <p class="stat-label">Active routes</p>
             @include('partials.icon', ['name' => 'pin'])
         </div>
-        <p class="stat-number">18</p>
+        <p class="stat-number">{{ count(array_filter($lantsas, fn ($v) => $v['status'] === 'Active')) }}</p>
         <p class="stat-note">Open for reservations</p>
     </div>
     <div class="stat-card">
@@ -141,12 +141,12 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($lantsas as $v)
+                @forelse($lantsas as $v)
                     <tr>
                         <td><strong>{{ $v['lantsa'] }}</strong></td>
                         <td>{{ $v['operator'] }}</td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($v['type'] ?? 'Passenger & Cargo') }}">
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($v['type'] ?? 'Passenger & Cargo') }}">
                                 {{ $v['type'] ?? 'Passenger & Cargo' }}
                             </span>
                         </td>
@@ -166,7 +166,7 @@
                             @endif
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($v['status']) }}">{{ $v['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($v['status']) }}">{{ $v['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -187,12 +187,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="7" class="muted">No vessels registered yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($lantsas) }} lantsas · Example data</p>
+    <p class="table-note">Showing {{ count($lantsas) }} lantsas</p>
 </section>
 
 {{-- Operator Route Approval Requests Section --}}
@@ -238,11 +242,11 @@
                             <small class="muted">Via {{ $req['port'] }}</small>
                         </td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span>
                         </td>
                         <td>{{ $reqFare }} · {{ $reqCargo }}</td>
                         <td>{{ $req['submitted'] ?? 'Today' }}</td>
-                        <td><span class="badge {{ \App\Support\SampleData::badge($req['status']) }}">{{ $req['status'] }}</span></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
                         <td>
                             <div class="action-group">
                                 @if($req['status'] !== 'Approved')

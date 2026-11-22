@@ -1,5 +1,5 @@
 @php
-    $defaults = $defaults ?? [['name' => 'Box of Goods', 'qty' => 2], ['name' => 'Sack of Rice', 'qty' => 1]];
+    $defaults = $defaults ?? [['name' => '', 'qty' => 1]];
 @endphp
 
 <div class="cargo-rows panel-cargo-rows" id="cargoRows">

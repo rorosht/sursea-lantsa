@@ -4,14 +4,17 @@
             <tr>
                 <th>Business</th>
                 <th>Lantsa</th>
-                <th>Service Type</th>
+                <th>Uploaded Files</th>
                 <th>Submitted</th>
                 <th>Status</th>
                 <th>Action</th>
             </tr>
         </thead>
         <tbody>
-            @foreach($applications as $app)
+            @forelse($applications as $app)
+                @php
+                    $docCount = count($app['documents'] ?? []);
+                @endphp
                 <tr>
                     <td>
                         <strong>{{ $app['business'] }}</strong>
@@ -21,20 +24,32 @@
                     <td>
                         <strong>{{ $app['lantsa'] }}</strong>
                         <br>
-                        <small class="muted">{{ $app['route'] ?? 'Surigao City → Dinagat' }}</small>
+                        <small class="muted">{{ $app['route'] ?? 'Pending route assignment' }}</small>
                     </td>
                     <td>
-                        <span class="badge {{ \App\Support\SampleData::badge($app['service'] ?? 'Passenger & Cargo') }}">{{ $app['service'] ?? 'Passenger & Cargo' }}</span>
+                        @if($docCount > 0)
+                            <a href="{{ route('admin.approvals.files', [$app['id'], 0]) }}" class="btn btn-outline btn-sm">
+                                @include('partials.icon', ['name' => 'file']) {{ $docCount }} PDF {{ $docCount === 1 ? 'file' : 'files' }}
+                            </a>
+                        @else
+                            <span class="muted">No files</span>
+                        @endif
                     </td>
                     <td class="muted">{{ $app['submitted'] }}</td>
                     <td>
-                        <span class="badge {{ \App\Support\SampleData::badge($app['status']) }}">{{ $app['status'] }}</span>
+                        <span class="badge {{ \App\Http\Controllers\Controller::badge($app['status']) }}">{{ $app['status'] }}</span>
                     </td>
                     <td>
                         <div class="action-group">
                             <a href="{{ route('admin.approvals.show', $app['id']) }}" class="btn btn-blue btn-sm">
                                 Review @include('partials.icon', ['name' => 'arrow-right'])
                             </a>
+
+                            @if($docCount > 0)
+                                <a href="{{ route('admin.approvals.files', [$app['id'], 0]) }}" class="btn btn-outline btn-sm">
+                                    Check Files
+                                </a>
+                            @endif
 
                             @if($app['status'] !== 'Rejected')
                                 <form method="POST" action="{{ route('admin.approvals.decide', $app['id']) }}">
@@ -53,7 +68,11 @@
                         </div>
                     </td>
                 </tr>
-            @endforeach
+            @empty
+                <tr>
+                    <td colspan="6" class="muted">No operator applications submitted yet.</td>
+                </tr>
+            @endforelse
         </tbody>
     </table>
 </div>

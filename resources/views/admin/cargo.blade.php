@@ -34,7 +34,7 @@
             <p class="stat-label">Cargo registered</p>
             @include('partials.icon', ['name' => 'box'])
         </div>
-        <p class="stat-number">{{ max(86, array_sum(array_column($cargos, 'qty'))) }}</p>
+        <p class="stat-number">{{ array_sum(array_column($cargos, 'qty')) }}</p>
         <p class="stat-note">Items across the network</p>
     </div>
     <div class="stat-card">
@@ -42,7 +42,7 @@
             <p class="stat-label">Pending check-in</p>
             @include('partials.icon', ['name' => 'clock'])
         </div>
-        <p class="stat-number">{{ max(14, $pendingCount) }}</p>
+        <p class="stat-number">{{ $pendingCount }}</p>
         <p class="stat-note">Items awaiting check-in</p>
     </div>
     <div class="stat-card">
@@ -50,7 +50,7 @@
             <p class="stat-label">In transit</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">{{ max(20, $transitCount) }}</p>
+        <p class="stat-number">{{ $transitCount }}</p>
         <p class="stat-note">Loaded on active vessels</p>
     </div>
     <div class="stat-card">
@@ -58,7 +58,7 @@
             <p class="stat-label">Delivered / Failed</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">{{ max(52, $deliveredCount) }}</p>
+        <p class="stat-number">{{ $deliveredCount }}</p>
         <p class="stat-note">{{ $failedCount }} failed process(es)</p>
     </div>
 </div>
@@ -163,7 +163,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($cargos as $cargo)
+                @forelse($cargos as $cargo)
                     <tr>
                         <td><strong>{{ $cargo['ref'] }}</strong></td>
                         <td>
@@ -184,7 +184,7 @@
                         <td><strong>{{ $cargo['qty'] }}</strong></td>
                         <td>{{ $cargo['lantsa'] }}</td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($cargo['status']) }}">{{ $cargo['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($cargo['status']) }}">{{ $cargo['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -236,12 +236,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="8" class="muted">No cargo deliveries logged yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($cargos) }} deliveries · Example data</p>
+    <p class="table-note">Showing {{ count($cargos) }} deliveries</p>
 </section>
 
 <section class="box cream">

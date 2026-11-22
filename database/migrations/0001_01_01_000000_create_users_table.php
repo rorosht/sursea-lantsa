@@ -13,10 +13,28 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->string('username')->unique();
             $table->string('name');
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('role', 20)->default('passenger')->index();
+            $table->string('contact', 30)->nullable();
+            $table->string('address')->nullable();
+            $table->string('emergency_contact')->nullable();
+            $table->string('title')->nullable();
+            $table->string('department')->nullable();
+            $table->string('office')->nullable();
+            $table->string('business')->nullable();
+            $table->string('lantsa')->nullable();
+            $table->string('service')->default('Passenger & Cargo');
+            $table->integer('seats')->default(40);
+            $table->string('route')->default('Pending route assignment');
+            $table->string('app_id', 30)->nullable()->unique();
+            $table->boolean('approved')->default(false);
+            $table->string('application_status', 30)->default('Pending');
+            $table->text('decision_note')->nullable();
+            $table->json('preferences')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

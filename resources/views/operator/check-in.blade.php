@@ -12,13 +12,18 @@
     </div>
 </div>
 
+@php
+    $checkedInCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') === 'Checked in'));
+    $pendingCheckinCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') !== 'Checked in'));
+    $nextTrip = \App\Http\Controllers\Controller::tripScheduleRecords(session('user')['lantsa'] ?? null)[0] ?? null;
+@endphp
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <div class="stat-top">
             <p class="stat-label">Checked in</p>
             @include('partials.icon', ['name' => 'check-square'])
         </div>
-        <p class="stat-number">96</p>
+        <p class="stat-number">{{ $checkedInCount }}</p>
         <p class="stat-note">Passengers today</p>
     </div>
     <div class="stat-card">
@@ -26,7 +31,7 @@
             <p class="stat-label">Waiting to check in</p>
             @include('partials.icon', ['name' => 'ticket'])
         </div>
-        <p class="stat-number">44</p>
+        <p class="stat-number">{{ $pendingCheckinCount }}</p>
         <p class="stat-note">Reserved &amp; waitlist tickets</p>
     </div>
     <div class="stat-card">
@@ -34,8 +39,8 @@
             <p class="stat-label">Next departure</p>
             @include('partials.icon', ['name' => 'clock'])
         </div>
-        <p class="stat-number small">12:00 PM</p>
-        <p class="stat-note">Surigao City → Cagdianao</p>
+        <p class="stat-number small">{{ $nextTrip['departure'] ?? 'None' }}</p>
+        <p class="stat-note">{{ $nextTrip['route'] ?? 'No scheduled trips' }}</p>
     </div>
 </div>
 
@@ -74,7 +79,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($manifests as $row)
+                @forelse($manifests as $row)
                     <tr>
                         <td><strong>{{ $row['ref'] }}</strong></td>
                         <td>
@@ -86,7 +91,7 @@
                         <td><strong>{{ $row['passengers'] }}</strong></td>
                         <td>{{ $row['cargo_desc'] ?? ($row['cargo_qty'] > 0 ? $row['cargo_qty'] . ' items' : 'None') }}</td>
                         <td>
-                            <span class="badge {{ \App\Support\SampleData::badge($row['status']) }}">{{ $row['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
@@ -122,12 +127,16 @@
                             </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr>
+                        <td colspan="7" class="muted">No reservations to verify yet.</td>
+                    </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
 
-    <p class="table-note">Showing {{ count($manifests) }} reservations · Example data</p>
+    <p class="table-note">Showing {{ count($manifests) }} reservations</p>
 </section>
 
 @include('partials.panel-ticket-modal')

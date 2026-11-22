@@ -3,7 +3,22 @@
 @section('title', 'Create Account - SURSEA Lantsa Hub')
 
 @section('content')
-@php $activeRole = old('role', 'passenger'); @endphp
+@php
+    $activeRole = old('role', request('role', 'passenger'));
+    if (! in_array($activeRole, ['passenger', 'operator'], true)) {
+        $activeRole = 'passenger';
+    }
+
+    $buttonLabels = [
+        'passenger' => 'Create passenger account',
+        'operator' => 'Submit operator application',
+    ];
+
+    $roleHints = [
+        'passenger' => 'Passenger accounts are activated immediately for booking seats and cargo.',
+        'operator' => 'Operator applications require administrator review and approval before login.',
+    ];
+@endphp
 
 <aside class="auth-side">
     <p class="auth-brand">SURSEA LANTSA HUB</p>
@@ -21,7 +36,7 @@
 
 <section class="auth-card">
     <h2>Create your account</h2>
-    <p class="muted">Choose how you use SURSEA.</p>
+    <p class="muted">Register as a passenger or submit an operator business application.</p>
 
     @if($errors->any())
         <div class="alert error-box">
@@ -31,24 +46,26 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('register.submit') }}">
+    <form method="POST" action="{{ route('register.submit') }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="role" id="roleInput" value="{{ $activeRole }}">
 
+        {{-- Role selector for Passenger and Operator --}}
         <span class="label">Register as</span>
         <div class="role-tabs">
             <button type="button" data-role-tab="passenger" class="{{ $activeRole === 'passenger' ? 'active' : '' }}">Passenger</button>
             <button type="button" data-role-tab="operator" class="{{ $activeRole === 'operator' ? 'active' : '' }}">Operator</button>
         </div>
 
+        {{-- Shared Account Credentials (Passenger & Operator) --}}
         <div class="auth-grid">
             <div class="auth-field">
                 <label for="username">Username</label>
-                <input type="text" id="username" name="username" value="{{ old('username') }}" placeholder="Robert" required>
+                <input type="text" id="username" name="username" value="{{ old('username') }}" placeholder="Enter username" required>
             </div>
             <div class="auth-field">
                 <label for="email">Email address</label>
-                <input type="email" id="email" name="email" value="{{ old('email') }}" placeholder="RobertZabala@gmail.com" required>
+                <input type="email" id="email" name="email" value="{{ old('email') }}" placeholder="you@example.com" required>
             </div>
         </div>
 
@@ -68,29 +85,52 @@
             <input type="text" id="contact" name="contact" value="{{ old('contact') }}" placeholder="Enter mobile number" required>
         </div>
 
-        <div id="operatorFields" class="auth-grid {{ $activeRole === 'operator' ? '' : 'hidden' }}">
-            <div class="auth-field">
-                <label for="business">Business name</label>
-                <input type="text" id="business" name="business" value="{{ old('business') }}" placeholder="e.g. Sea Breeze Transport">
+        {{-- Operator-Only Business, Vessel & Required Documents (matches Figma) --}}
+        <div id="operatorFields" class="{{ $activeRole === 'operator' ? '' : 'hidden' }}">
+            <div class="auth-grid">
+                <div class="auth-field">
+                    <label for="business">Business name</label>
+                    <input type="text" id="business" name="business" value="{{ old('business') }}" placeholder="Enter transport business name">
+                </div>
+                <div class="auth-field">
+                    <label for="lantsa">Lantsa / Vessel name</label>
+                    <input type="text" id="lantsa" name="lantsa" value="{{ old('lantsa') }}" placeholder="Enter vessel name">
+                </div>
             </div>
-            <div class="auth-field">
-                <label for="lantsa">Lantsa / Vessel name</label>
-                <input type="text" id="lantsa" name="lantsa" value="{{ old('lantsa') }}" placeholder="e.g. MV Sea Breeze">
+
+            <span class="label" style="margin-top: 4px;">Submitted documents (PDF)</span>
+            <div class="auth-grid auth-grid-3">
+                <div class="auth-field">
+                    <label for="doc_business_permit">Business permit (PDF)</label>
+                    <input type="file" id="doc_business_permit" name="documents[business_permit]" accept=".pdf,application/pdf">
+                </div>
+                <div class="auth-field">
+                    <label for="doc_government_id">Government-issued ID (PDF)</label>
+                    <input type="file" id="doc_government_id" name="documents[government_id]" accept=".pdf,application/pdf">
+                </div>
+                <div class="auth-field">
+                    <label for="doc_vessel_registration">Vessel registration (PDF)</label>
+                    <input type="file" id="doc_vessel_registration" name="documents[vessel_registration]" accept=".pdf,application/pdf">
+                </div>
             </div>
         </div>
 
-        <p class="muted small-note">By registering, you agree to the Terms of Service and Privacy Policy.</p>
+        <p
+            class="muted small-note"
+            id="roleHint"
+            data-passenger-text="{{ $roleHints['passenger'] }}"
+            data-operator-text="{{ $roleHints['operator'] }}"
+        >{{ $roleHints[$activeRole] }}</p>
 
         <button
             type="submit"
             id="submitBtn"
             class="btn btn-blue btn-block"
-            data-passenger-text="Create passenger account"
-            data-operator-text="Submit operator application"
-        >{{ $activeRole === 'operator' ? 'Submit operator application' : 'Create passenger account' }}</button>
+            data-passenger-text="{{ $buttonLabels['passenger'] }}"
+            data-operator-text="{{ $buttonLabels['operator'] }}"
+        >{{ $buttonLabels[$activeRole] }}</button>
     </form>
 
     <p class="switch-link">Already have an account? <a href="{{ route('login') }}">Log in</a></p>
 </section>
 @endsection
-

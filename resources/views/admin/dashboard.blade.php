@@ -26,17 +26,17 @@
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Active Operators</p>@include('partials.icon', ['name' => 'users'])</div>
-        <p class="stat-number">24</p>
+        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::operatorRecords(), fn ($o) => $o['status'] === 'Active')) }}</p>
         <p class="stat-note">Approved businesses</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Active Lantsas</p>@include('partials.icon', ['name' => 'ship'])</div>
-        <p class="stat-number">32</p>
+        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
         <p class="stat-note">Registered vessels</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Trips Today</p>@include('partials.icon', ['name' => 'calendar'])</div>
-        <p class="stat-number">48</p>
+        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::tripScheduleRecords()) }}</p>
         <p class="stat-note">Across all operators</p>
     </div>
 </div>
@@ -62,12 +62,14 @@
             <a href="{{ route('admin.module', 'lantsa-routes') }}" class="link-arrow" aria-label="Open Lantsa and Routes">@include('partials.icon', ['name' => 'arrow-right'])</a>
         </div>
         <div class="lantsa-list">
-            @foreach($lantsas as $lantsa)
+            @forelse($lantsas as $lantsa)
                 <div class="lantsa-item">
                     <div><strong>{{ $lantsa[0] }}</strong><small>{{ $lantsa[1] }}</small></div>
-                    <span class="badge {{ \App\Support\SampleData::badge($lantsa[2]) }}">{{ $lantsa[2] }}</span>
+                    <span class="badge {{ \App\Http\Controllers\Controller::badge($lantsa[2]) }}">{{ $lantsa[2] }}</span>
                 </div>
-            @endforeach
+            @empty
+                <p class="muted">No vessels registered yet.</p>
+            @endforelse
         </div>
     </section>
 

@@ -2,26 +2,58 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\SampleData;
+use App\Http\Controllers\Controller;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string $requiredRole): Response
     {
-        $user = $request->session()->get('user');
+        // Always reload the account from the database so changes made by the admin
+        // (deleted account, rejected/suspended operator) take effect immediately.
+        $loggedInUser = Controller::currentUser();
 
-        if (! $user) {
+        $operatorNoLongerApproved = $loggedInUser
+            && $loggedInUser->role === 'operator'
+            && ! ($loggedInUser->approved && $loggedInUser->application_status === 'Approved');
+
+        if (! $loggedInUser || $operatorNoLongerApproved || ! $loggedInUser->hasRoleAbility($loggedInUser->role)) {
+            $request->session()->forget('user');
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthenticated or missing Sanctum role ability.'], 401);
+            }
+
             return redirect()->route('login');
         }
 
-        if (($user['role'] ?? '') !== $role) {
-            return redirect(SampleData::homeFor($user['role'] ?? 'passenger'));
+        $existingSessionUser = $request->session()->get('user', []);
+        $refreshedUser = Controller::userToArray($loggedInUser);
+
+        if (is_array($existingSessionUser)) {
+            foreach (['sanctum_token', 'sanctum_token_id', 'sanctum_abilities'] as $tokenKey) {
+                if (empty($refreshedUser[$tokenKey]) && ! empty($existingSessionUser[$tokenKey])) {
+                    $refreshedUser[$tokenKey] = $existingSessionUser[$tokenKey];
+                }
+            }
+        }
+
+        if (empty($refreshedUser['sanctum_token_id']) && $loggedInUser->currentAccessToken()?->id) {
+            $refreshedUser['sanctum_token_id'] = $loggedInUser->currentAccessToken()->id;
+        }
+        if (empty($refreshedUser['sanctum_abilities'])) {
+            $refreshedUser['sanctum_abilities'] = $loggedInUser->sanctumAbilities();
+        }
+
+        // Keep the session copy up to date for the views.
+        $request->session()->put('user', $refreshedUser);
+
+        if ($loggedInUser->role !== $requiredRole || ! $loggedInUser->hasRoleAbility($requiredRole)) {
+            return redirect(Controller::homeFor($loggedInUser->role));
         }
 
         return $next($request);
     }
 }
-

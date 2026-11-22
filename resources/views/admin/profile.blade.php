@@ -158,30 +158,18 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td>Today · 11:20 AM</td>
-                        <td><span class="badge green">Manifest</span></td>
-                        <td>Scanned &amp; verified passenger QR ticket</td>
-                        <td>Ref 0000-00001 · MV Isla Norte</td>
-                    </tr>
-                    <tr>
-                        <td>Today · 10:05 AM</td>
-                        <td><span class="badge teal">Lantsa &amp; Routes</span></td>
-                        <td>Reviewed operator route request</td>
-                        <td>RR-2026-01 · Surigao City → Nonoc Island</td>
-                    </tr>
-                    <tr>
-                        <td>Today · 09:10 AM</td>
-                        <td><span class="badge amber">Approvals</span></td>
-                        <td>Verified vessel registration documents</td>
-                        <td>OP-2026-041 · Sea Breeze Transport</td>
-                    </tr>
-                    <tr>
-                        <td>Yesterday · 04:45 PM</td>
-                        <td><span class="badge red">Lantsa &amp; Routes</span></td>
-                        <td>Suspended vessel due to weather advisory</td>
-                        <td>MV Island Star · Surigao City → Libjo</td>
-                    </tr>
+                    @forelse(session('admin_audit_log', []) as $log)
+                        <tr>
+                            <td>{{ $log['time'] }}</td>
+                            <td><span class="badge blue">{{ $log['module'] }}</span></td>
+                            <td>{{ $log['action'] }}</td>
+                            <td>{{ $log['target'] }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4" class="muted">No administrative actions recorded yet.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
@@ -193,17 +181,17 @@
     <div class="stat-grid cols-3">
         <div class="stat-card">
             <p class="stat-label">Pending operator approvals</p>
-            <p class="stat-number">{{ \App\Support\SampleData::pendingCount() }}</p>
+            <p class="stat-number">{{ \App\Http\Controllers\Controller::pendingCount() }}</p>
             <p class="stat-note"><a href="{{ route('admin.approvals') }}">Review applications →</a></p>
         </div>
         <div class="stat-card">
             <p class="stat-label">Pending route requests</p>
-            <p class="stat-number">{{ \App\Support\SampleData::pendingRouteRequestsCount() }}</p>
+            <p class="stat-number">{{ \App\Http\Controllers\Controller::pendingRouteRequestsCount() }}</p>
             <p class="stat-note"><a href="{{ route('admin.module', 'lantsa-routes') }}#routeRequestsSection">Review route requests →</a></p>
         </div>
         <div class="stat-card">
             <p class="stat-label">Active vessels</p>
-            <p class="stat-number">{{ count(\App\Support\SampleData::lantsaRecords()) }}</p>
+            <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
             <p class="stat-note"><a href="{{ route('admin.module', 'lantsa-routes') }}">Open Lantsa directory →</a></p>
         </div>
     </div>
