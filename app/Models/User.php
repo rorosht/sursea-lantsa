@@ -67,6 +67,26 @@ class User extends Authenticatable
         return $this->hasMany(OperatorDocument::class);
     }
 
+    public function manifests(): HasMany
+    {
+        return $this->hasMany(Manifest::class);
+    }
+
+    public function cargos(): HasMany
+    {
+        return $this->hasMany(Cargo::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(PassengerTransaction::class);
+    }
+
+    public function routeRequests(): HasMany
+    {
+        return $this->hasMany(RouteRequest::class);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === self::ROLE_ADMIN;

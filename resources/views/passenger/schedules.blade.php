@@ -94,14 +94,6 @@
                 @endforeach
             </select>
         </label>
-        <label class="filter-field">
-            <span>DATE</span>
-            <input type="date" name="date" value="{{ $date ?? request('date', '') }}">
-        </label>
-        <label class="filter-field">
-            <span>PASSENGERS</span>
-            <input type="number" name="passengers" min="0" max="20" value="{{ (int) request('passengers', 0) > 0 ? (int) request('passengers') : '' }}" placeholder="Any">
-        </label>
         <button type="submit" class="btn btn-dark search-trips">@include('partials.icon', ['name' => 'search']) Search trips</button>
     </form>
 
@@ -121,7 +113,7 @@
             <article class="trip-card trip-status-{{ $statusSlug }}">
                 <div class="trip-card-head">
                     <div class="trip-route-wrap">
-                        <span class="vessel-chip">@include('partials.icon', ['name' => 'ship']) {{ $trip['lantsa'] }} · {{ $trip['date'] ?? 'Today' }}</span>
+                        <span class="vessel-chip">@include('partials.icon', ['name' => 'ship']) {{ $trip['lantsa'] }}</span>
                         <h3>{{ $trip['from'] }} → {{ $trip['to'] }}</h3>
                     </div>
                     <div class="badges">

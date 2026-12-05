@@ -53,6 +53,14 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" placeholder="Search passenger, contact, cargo, or reference code">
+        <form method="GET" action="{{ route('operator.module', 'manifest') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Checked in">Checked in</option>
@@ -72,6 +80,7 @@
                     <th>Passenger</th>
                     <th>Route</th>
                     <th class="manifest-num-cell">Passengers</th>
+                    <th>Amount</th>
                     <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -79,22 +88,13 @@
             </thead>
             <tbody>
                 @forelse($manifests as $row)
-                    @php
-                        $paxCargoLabels = [];
-                        if (($row['cargo_qty'] ?? 0) > 0) {
-                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
-                                $trimmedCargoLabel = trim($rawCargoLabel);
-                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
-                                    $paxCargoLabels[] = $trimmedCargoLabel;
-                                }
-                            }
-                            if (empty($paxCargoLabels)) {
-                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
-                            }
-                        }
-                    @endphp
                     <tr>
-                        <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
+                        <td class="manifest-ref-cell">
+                            <strong>{{ $row['ref'] }}</strong>
+                            @if(!empty($row['seat_number']))
+                                <br><span class="badge teal">Seat {{ $row['seat_number'] }}</span>
+                            @endif
+                        </td>
                         <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
                             <small class="muted">{{ $row['contact'] }}</small>
@@ -106,16 +106,9 @@
                             @endif
                         </td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
+                        <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>
                         <td class="manifest-cargo-cell">
-                            @if(count($paxCargoLabels) > 0)
-                                <div class="cargo-items-list">
-                                    @foreach($paxCargoLabels as $cargoLabel)
-                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
-                                    @endforeach
-                                </div>
-                            @else
-                                <span class="muted">None</span>
-                            @endif
+                            @include('partials.cargo-chips', ['raw' => $row['cargo_desc'] ?? '', 'qty' => $row['cargo_qty'] ?? 0])
                         </td>
                         <td class="manifest-status-cell">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
@@ -141,7 +134,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="muted">No passengers on the manifest yet.</td>
+                        <td colspan="8" class="muted">No passengers on the manifest yet.</td>
                     </tr>
                 @endforelse
             </tbody>

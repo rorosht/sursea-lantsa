@@ -37,31 +37,6 @@
     accent-color: var(--teal);
 }
 
-/* Harmonize operator reports stat cards (override inline neon shades cleanly via CSS) */
-.stat-grid .stat-card[style*="77F0FF" i] {
-    background: linear-gradient(135deg, #e6f6f7 0%, #f5fcfc 100%) !important;
-    border: 1px solid #b4dfe4 !important;
-}
-.stat-grid .stat-card[style*="77F0FF" i] .stat-top .icon {
-    color: var(--teal);
-}
-
-.stat-grid .stat-card[style*="50FC2E" i] {
-    background: linear-gradient(135deg, #e6f7ef 0%, #f5fcf8 100%) !important;
-    border: 1px solid #b5e4cf !important;
-}
-.stat-grid .stat-card[style*="50FC2E" i] .stat-top .icon {
-    color: var(--green);
-}
-
-.stat-grid .stat-card[style*="60ADFF" i] {
-    background: linear-gradient(135deg, #e8f2fc 0%, #f6faff 100%) !important;
-    border: 1px solid #bed8f5 !important;
-}
-.stat-grid .stat-card[style*="60ADFF" i] .stat-top .icon {
-    color: var(--blue);
-}
-
 @media (max-width: 560px) {
     .lantsa-select {
         width: 100%;

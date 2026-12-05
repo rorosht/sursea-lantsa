@@ -180,7 +180,7 @@
                         </div>
                         <div class="form-field qty">
                             <label>Quantity</label>
-                            <input type="number" name="cargo_qty[]" min="1" max="9999" value="{{ (int) (old('cargo_qty')[$idx] ?? 1) }}" required>
+                            <input type="number" name="cargo_qty[]" min="1" max="99" value="{{ (int) (old('cargo_qty')[$idx] ?? 1) }}" required>
                         </div>
                         @if($idx > 0)
                             <button type="button" class="trash" data-remove-row aria-label="Remove cargo item">
@@ -205,7 +205,7 @@
                 </div>
                 <div class="form-field qty">
                     <label>Quantity</label>
-                    <input type="number" name="cargo_qty[]" min="1" max="9999" value="1" required>
+                    <input type="number" name="cargo_qty[]" min="1" max="99" value="1" required>
                 </div>
                 <button type="button" class="trash" data-remove-row aria-label="Remove cargo item">
                     @include('partials.icon', ['name' => 'trash'])
@@ -240,6 +240,14 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" placeholder="Search tracking ID, sender, receiver, or item">
+        <form method="GET" action="{{ route('operator.module', 'cargo') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Pending">Pending</option>
@@ -267,15 +275,6 @@
             </thead>
             <tbody>
                 @forelse($cargos as $cargo)
-                    @php
-                        $cargoItemLabels = [];
-                        foreach (explode(',', (string) ($cargo['items'] ?? '')) as $rawItem) {
-                            $trimmedItem = trim($rawItem);
-                            if ($trimmedItem !== '') {
-                                $cargoItemLabels[] = $trimmedItem;
-                            }
-                        }
-                    @endphp
                     <tr>
                         <td class="cargo-ref-cell"><strong>{{ $cargo['ref'] }}</strong></td>
                         <td class="cargo-party-cell">
@@ -287,15 +286,7 @@
                             <small class="muted">{{ $cargo['receiver_contact'] }}</small>
                         </td>
                         <td class="cargo-items-cell">
-                            @if(count($cargoItemLabels) > 0)
-                                <div class="cargo-items-list">
-                                    @foreach($cargoItemLabels as $itemLabel)
-                                        <span class="cargo-item-chip">{{ $itemLabel }}</span>
-                                    @endforeach
-                                </div>
-                            @else
-                                {{ $cargo['items'] }}
-                            @endif
+                            @include('partials.cargo-chips', ['raw' => $cargo['items'] ?? '', 'qty' => $cargo['qty'] ?? 0])
                         </td>
                         <td class="cargo-num-cell"><strong>{{ $cargo['qty'] }}</strong></td>
                         <td class="cargo-amount-cell"><strong>₱{{ number_format((int) ($cargo['fee'] ?? ($cargo['qty'] * 25))) }}</strong></td>
@@ -304,45 +295,31 @@
                         </td>
                         <td class="cargo-action-cell">
                             <div class="cargo-actions">
-                                @if(in_array($cargo['status'], ['Pending', 'In transit'], true))
-                                    <div class="cargo-actions-row">
-                                        @if($cargo['status'] === 'Pending')
-                                            <form method="POST" action="{{ route('operator.cargo.status', $cargo['ref']) }}">
-                                                @csrf
-                                                <input type="hidden" name="status" value="In transit">
-                                                <button type="submit" class="btn btn-blue btn-sm">Load</button>
-                                            </form>
-                                        @elseif($cargo['status'] === 'In transit')
-                                            <form method="POST" action="{{ route('operator.cargo.status', $cargo['ref']) }}">
-                                                @csrf
-                                                <input type="hidden" name="status" value="Delivered">
-                                                <button type="submit" class="btn btn-blue btn-sm">Delivered</button>
-                                            </form>
-                                        @endif
-
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline btn-sm"
-                                            data-set-cargo-amount
-                                            data-ref="{{ $cargo['ref'] }}"
-                                            data-sender="{{ $cargo['sender'] }}"
-                                            data-fee="{{ $cargo['fee'] ?? ($cargo['qty'] * 25) }}"
-                                        >Set amount</button>
-                                    </div>
-                                @else
-                                    <div class="cargo-actions-row">
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline btn-sm"
-                                            data-set-cargo-amount
-                                            data-ref="{{ $cargo['ref'] }}"
-                                            data-sender="{{ $cargo['sender'] }}"
-                                            data-fee="{{ $cargo['fee'] ?? ($cargo['qty'] * 25) }}"
-                                        >Set amount</button>
-                                    </div>
+                                <div class="cargo-actions-row">
+                                @if($cargo['status'] === 'Pending')
+                                    <form method="POST" action="{{ route('operator.cargo.status', $cargo['ref']) }}">
+                                        @csrf
+                                        <input type="hidden" name="status" value="In transit">
+                                        <button type="submit" class="btn btn-blue btn-sm">Load</button>
+                                    </form>
+                                @elseif($cargo['status'] === 'In transit')
+                                    <form method="POST" action="{{ route('operator.cargo.status', $cargo['ref']) }}">
+                                        @csrf
+                                        <input type="hidden" name="status" value="Delivered">
+                                        <button type="submit" class="btn btn-blue btn-sm">Delivered</button>
+                                    </form>
                                 @endif
 
-                                <div class="cargo-actions-row">
+                                @if($cargo['status'] !== 'Cancelled')
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline btn-sm"
+                                        data-set-cargo-amount
+                                        data-ref="{{ $cargo['ref'] }}"
+                                        data-sender="{{ $cargo['sender'] }}"
+                                        data-fee="{{ $cargo['fee'] ?? ($cargo['qty'] * 25) }}"
+                                    >Set amount</button>
+
                                     <button
                                         type="button"
                                         class="btn btn-outline btn-sm"
@@ -357,29 +334,30 @@
                                         data-fee="{{ $cargo['fee'] ?? ($cargo['qty'] * 25) }}"
                                         data-status="{{ $cargo['status'] }}"
                                     >Edit</button>
+                                @endif
 
-                                    <button
-                                        type="button"
-                                        class="btn btn-outline btn-sm"
-                                        data-preview-ticket="cargo"
-                                        data-ref="{{ $cargo['ref'] }}"
-                                        data-sender="{{ $cargo['sender'] }}"
-                                        data-sender-contact="{{ $cargo['sender_contact'] }}"
-                                        data-receiver="{{ $cargo['receiver'] }}"
-                                        data-receiver-contact="{{ $cargo['receiver_contact'] }}"
-                                        data-items="{{ $cargo['items'] }}"
-                                        data-qty="{{ $cargo['qty'] }}"
-                                        data-lantsa="{{ $cargo['lantsa'] }}"
-                                        data-fee="₱{{ number_format((int) ($cargo['fee'] ?? ($cargo['qty'] * 25))) }}"
-                                        data-status="{{ $cargo['status'] }}"
-                                    >Ticket</button>
+                                <button
+                                    type="button"
+                                    class="btn btn-outline btn-sm"
+                                    data-preview-ticket="cargo"
+                                    data-ref="{{ $cargo['ref'] }}"
+                                    data-sender="{{ $cargo['sender'] }}"
+                                    data-sender-contact="{{ $cargo['sender_contact'] }}"
+                                    data-receiver="{{ $cargo['receiver'] }}"
+                                    data-receiver-contact="{{ $cargo['receiver_contact'] }}"
+                                    data-items="{{ $cargo['items'] }}"
+                                    data-qty="{{ $cargo['qty'] }}"
+                                    data-lantsa="{{ $cargo['lantsa'] }}"
+                                    data-fee="₱{{ number_format((int) ($cargo['fee'] ?? ($cargo['qty'] * 25))) }}"
+                                    data-status="{{ $cargo['status'] }}"
+                                >Ticket</button>
 
-                                    <form method="POST" action="{{ route('operator.cargo.delete', $cargo['ref']) }}" onsubmit="return confirm('Delete this cargo record?');">
-                                        @csrf
-                                        <button type="submit" class="btn btn-danger-outline btn-sm" title="Delete cargo">
-                                            @include('partials.icon', ['name' => 'trash']) Delete
-                                        </button>
-                                    </form>
+                                <form method="POST" action="{{ route('operator.cargo.delete', $cargo['ref']) }}" onsubmit="return confirm('Delete this cargo record?');">
+                                    @csrf
+                                    <button type="submit" class="btn btn-danger-outline btn-sm" title="Delete cargo">
+                                        @include('partials.icon', ['name' => 'trash']) Delete
+                                    </button>
+                                </form>
                                 </div>
                             </div>
                         </td>

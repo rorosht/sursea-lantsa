@@ -64,7 +64,11 @@ Route::middleware('role:operator')->prefix('operator')->name('operator.')->group
     Route::post('/trip-schedule', [OperatorController::class, 'tripStore'])->name('trips.store');
     Route::post('/trip-schedule/update', [OperatorController::class, 'tripUpdate'])->name('trips.update');
     Route::post('/trip-schedule/{id}/status', [OperatorController::class, 'tripStatus'])->name('trips.status');
+    Route::post('/trip-schedule/{id}/seat-layout', [OperatorController::class, 'tripSeatLayout'])->name('trips.seat-layout');
     Route::post('/trip-schedule/{id}/delete', [OperatorController::class, 'tripDelete'])->name('trips.delete');
+
+    // Seat Number Assignment
+    Route::post('/seat-assign', [OperatorController::class, 'seatAssign'])->name('seats.assign');
 
     // Waiting List actions
     Route::post('/waiting-list/{ref}/promote', [OperatorController::class, 'waitlistPromote'])->name('waitlist.promote');

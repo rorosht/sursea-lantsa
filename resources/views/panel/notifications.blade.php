@@ -4,17 +4,6 @@
 @section('crumb', 'Notifications')
 
 @section('content')
-@php
-    $user = session('user');
-    $isAdmin = ($user['role'] ?? '') === 'admin';
-    $notifications = $isAdmin
-        ? \App\Http\Controllers\Controller::adminNotifications()
-        : \App\Http\Controllers\Controller::operatorNotifications();
-    $unreadCount = count(array_filter($notifications, fn ($n) => $n['status'] === 'Unread'));
-    $readCount = count($notifications) - $unreadCount;
-    $markAllRoute = $isAdmin ? route('admin.notifications.readAll') : route('operator.notifications.readAll');
-@endphp
-
 <div class="page-head">
     <div>
         <p class="eyebrow">{{ $isAdmin ? 'ADMIN ALERTS' : 'OPERATOR ALERTS' }}</p>

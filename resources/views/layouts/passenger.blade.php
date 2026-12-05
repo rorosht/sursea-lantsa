@@ -11,13 +11,6 @@
     <link rel="stylesheet" href="{{ asset('css/passenger.css') }}?v={{ filemtime(public_path('css/passenger.css')) }}">
 </head>
 <body>
-@php
-    $user = session('user');
-    $isPassenger = $user && $user['role'] === 'passenger';
-    $notifications = $isPassenger ? \App\Http\Controllers\Controller::passengerNotifications() : [];
-    $unreadCount = count(array_filter($notifications, fn ($n) => $n['status'] === 'Unread'));
-@endphp
-
 <header class="site-header">
     <div class="header-inner">
         <a href="{{ route('home') }}" class="brand">@include('partials.logo')</a>

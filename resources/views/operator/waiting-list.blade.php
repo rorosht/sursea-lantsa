@@ -39,7 +39,13 @@
             <p class="stat-label">Full trips</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::tripScheduleRecords(session('user')['lantsa'] ?? null), fn ($t) => ($t['seats_left'] ?? '') === 'Full')) }}</p>
+        @php
+            $wlVessel = trim((string) (session('user')['lantsa'] ?? ''));
+            $fullTripsCount = $wlVessel !== ''
+                ? count(array_filter(\App\Http\Controllers\Controller::tripScheduleRecords($wlVessel), fn ($t) => ($t['seats_left'] ?? '') === 'Full'))
+                : 0;
+        @endphp
+        <p class="stat-number">{{ $fullTripsCount }}</p>
         <p class="stat-note">With an active waiting list</p>
     </div>
 </div>
@@ -49,38 +55,77 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" placeholder="Search passenger, reference code, or route">
+        <form method="GET" action="{{ route('operator.module', 'waiting-list') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Waiting">Waiting</option>
             <option value="Moved to seat">Moved to seat</option>
+            <option value="Checked in">Checked in</option>
+            <option value="Cancelled">Cancelled</option>
         </select>
         <a href="{{ route('operator.module', 'manifest') }}" class="input-select export-link">Open manifest</a>
     </div>
 
     <div class="table-wrap">
-        <table class="data" id="filterTable">
+        <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
                     <th>Position</th>
                     <th>Passenger</th>
                     <th>Route</th>
-                    <th>Passengers</th>
+                    <th class="manifest-num-cell">Passengers</th>
+                    <th>Amount</th>
+                    <th>Seat #</th>
+                    <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($waitlist as $row)
+                    @php
+                        $rowSeatMap = $seatMaps[$row['trip_code'] ?? ''] ?? null;
+                        $availableSeats = $rowSeatMap['available'] ?? [];
+                    @endphp
                     <tr>
-                        <td><strong>#{{ $row['position'] }}</strong></td>
-                        <td>
+                        <td class="nowrap"><strong>{{ ($row['position'] ?? '—') === '—' ? '—' : '#'.$row['position'] }}</strong></td>
+                        <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
-                            <br>
                             <small class="muted">Ref {{ $row['ref'] }} · {{ $row['contact'] }}</small>
                         </td>
-                        <td>{{ $row['route'] }}</td>
-                        <td><strong>{{ $row['passengers'] }}</strong></td>
-                        <td>
+                        <td class="manifest-route-cell">{{ $row['route'] }}</td>
+                        <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
+                        <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>
+                        <td class="nowrap">
+                            @if($row['status'] !== 'Cancelled')
+                                <form method="POST" action="{{ route('operator.seats.assign') }}" class="inline-action-form">
+                                    @csrf
+                                    <input type="hidden" name="ref" value="{{ $row['ref'] }}">
+                                    <select name="seat_number" class="input-select compact-select seat-select" aria-label="Assign seat" onchange="this.form.submit()">
+                                        <option value="">None</option>
+                                        @if(!empty($row['seat_number']))
+                                            <option value="{{ $row['seat_number'] }}" selected>{{ $row['seat_number'] }}</option>
+                                        @endif
+                                        @foreach($availableSeats as $seatOpt)
+                                            <option value="{{ $seatOpt }}">{{ $seatOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                </form>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                        </td>
+                        <td class="manifest-cargo-cell">
+                            @include('partials.cargo-chips', ['raw' => $row['cargo_desc'] ?? '', 'qty' => $row['cargo_qty'] ?? 0])
+                        </td>
+                        <td class="nowrap">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
                         </td>
                         <td>
@@ -88,10 +133,19 @@
                                 @if($row['status'] === 'Waiting')
                                     <form method="POST" action="{{ route('operator.waitlist.promote', $row['ref']) }}">
                                         @csrf
+                                        @if(!empty($row['seat_number']))
+                                            <input type="hidden" name="seat_number" value="{{ $row['seat_number'] }}">
+                                        @endif
                                         <button type="submit" class="btn btn-blue btn-sm">Move to seat</button>
                                     </form>
-                                @else
+                                @elseif($row['status'] === 'Moved to seat')
                                     <span class="muted">Seat assigned</span>
+                                @elseif($row['status'] === 'Checked in')
+                                    <span class="muted">Checked in</span>
+                                @elseif($row['status'] === 'Cancelled')
+                                    <span class="muted">Cancelled</span>
+                                @else
+                                    <span class="muted">{{ $row['status'] }}</span>
                                 @endif
 
                                 <form method="POST" action="{{ route('operator.waitlist.delete', $row['ref']) }}" onsubmit="return confirm('Remove this waiting list entry?');">
@@ -105,7 +159,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="muted">No passengers on the waiting list.</td>
+                        <td colspan="9" class="muted">No passengers on the waiting list.</td>
                     </tr>
                 @endforelse
             </tbody>

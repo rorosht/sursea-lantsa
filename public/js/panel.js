@@ -169,6 +169,7 @@ var qrScanOverlay = document.getElementById("qrScanOverlay");
 var qrScanCanvas = document.createElement("canvas");
 var qrScanCtx = qrScanCanvas.getContext ? qrScanCanvas.getContext("2d", { willReadFrequently: true }) : null;
 var qrScanRaf = null;
+var qrCamStarting = false;
 var qrLastScanTime = 0;
 var qrDetectorBusy = false;
 var qrLookupSeq = 0;
@@ -195,7 +196,7 @@ function clearSimMetaInputs() {
 function extractTicketCode(rawText) {
     var trimmed = String(rawText || "").trim();
     if (!trimmed) return "";
-    var match = trimmed.match(/(?:0000|1000|2000)-\d{5}/i);
+    var match = trimmed.match(/(?:0000|1000|2000)-\d{5,}/i);
     if (match) {
         return match[0].toUpperCase();
     }
@@ -296,11 +297,48 @@ function lookupTicketByCode(code, sourceLabel) {
                 if (qrTicketTypeSelect && data.kind) {
                     qrTicketTypeSelect.value = data.kind;
                 }
+                var qrSeatWrap = document.getElementById("qrSeatFieldWrap");
+                var qrSeatSelect = document.getElementById("qrSeatSelect");
+                if (qrSeatWrap && qrSeatSelect) {
+                    if (data.kind === "passenger" || data.kind === "waitlist") {
+                        qrSeatSelect.innerHTML = "";
+                        var blankOpt = document.createElement("option");
+                        blankOpt.value = "";
+                        blankOpt.textContent = "Unassigned";
+                        qrSeatSelect.appendChild(blankOpt);
+
+                        if (data.seat_number) {
+                            var curOpt = document.createElement("option");
+                            curOpt.value = data.seat_number;
+                            curOpt.textContent = data.seat_number + " (Current)";
+                            curOpt.selected = true;
+                            qrSeatSelect.appendChild(curOpt);
+                        }
+
+                        var avail = Array.isArray(data.available_seats) ? data.available_seats : [];
+                        avail.forEach(function (seatCode) {
+                            var opt = document.createElement("option");
+                            opt.value = seatCode;
+                            opt.textContent = seatCode;
+                            qrSeatSelect.appendChild(opt);
+                        });
+                        qrSeatWrap.classList.remove("hidden");
+                    } else {
+                        qrSeatSelect.innerHTML = '<option value="">Keep current / Unassigned</option>';
+                        qrSeatWrap.classList.add("hidden");
+                    }
+                }
                 if (qrStatusBadge) {
                     qrStatusBadge.textContent = "Verified match: " + (data.ref || cleanCode);
                     qrStatusBadge.className = "badge green";
                 }
             } else {
+                var qrSeatWrapReset = document.getElementById("qrSeatFieldWrap");
+                var qrSeatSelectReset = document.getElementById("qrSeatSelect");
+                if (qrSeatWrapReset && qrSeatSelectReset) {
+                    qrSeatSelectReset.innerHTML = '<option value="">Keep current / Unassigned</option>';
+                    qrSeatWrapReset.classList.add("hidden");
+                }
                 if (qrScannedInput) qrScannedInput.value = cleanCode;
                 clearSimMetaInputs();
                 if (qrResultCode) qrResultCode.textContent = cleanCode;
@@ -322,6 +360,17 @@ function lookupTicketByCode(code, sourceLabel) {
             if (seq !== qrLookupSeq) return;
             if (qrScannedInput) qrScannedInput.value = cleanCode;
             clearSimMetaInputs();
+            if (qrResultCode) qrResultCode.textContent = cleanCode;
+            if (qrResultCategory) {
+                qrResultCategory.textContent = "Lookup Unavailable";
+                qrResultCategory.className = "badge amber";
+            }
+            if (qrResultHolder) {
+                qrResultHolder.textContent = "Could not verify online — click Confirm QR Verification to check on server.";
+            }
+            if (qrResultRoute) {
+                qrResultRoute.textContent = sourceLabel || "Ready for port verification";
+            }
             if (qrStatusBadge) {
                 qrStatusBadge.textContent = "QR Decoded: " + cleanCode;
                 qrStatusBadge.className = "badge green";
@@ -401,6 +450,10 @@ function decodeImageElementQr(img) {
 
 function triggerSimulateButton(btn) {
     if (!btn) return;
+    if (qrInputDebounceTimer) {
+        clearTimeout(qrInputDebounceTimer);
+        qrInputDebounceTimer = null;
+    }
     populateScannedQr(
         btn.dataset.simulateQr,
         btn.dataset.qrCategory,
@@ -425,7 +478,7 @@ if (qrScannedInput) {
             clearTimeout(qrInputDebounceTimer);
         }
         var val = qrScannedInput.value.trim();
-        if (/^(?:0000|1000|2000)-\d{5}$/i.test(val)) {
+        if (/^(?:0000|1000|2000)-\d{5,}$/i.test(val)) {
             qrInputDebounceTimer = setTimeout(function () {
                 lookupTicketByCode(extractTicketCode(val), "Manual Reference Entry");
             }, 350);
@@ -445,13 +498,12 @@ document.querySelectorAll("[data-qr-type]").forEach(function (tab) {
             other.classList.toggle("active", other === tab);
         });
         var t = tab.dataset.qrType;
-        if (t === "cargo" || t === "waitlist" || t === "passenger") {
-            var matchingBtn = document.querySelector('[data-sim-kind="' + t + '"]');
-            if (matchingBtn) {
-                triggerSimulateButton(matchingBtn);
+        if (qrTicketTypeSelect) {
+            if (t === "cargo" || t === "waitlist" || t === "passenger") {
+                qrTicketTypeSelect.value = t;
+            } else {
+                qrTicketTypeSelect.value = "auto";
             }
-        } else if (qrTicketTypeSelect) {
-            qrTicketTypeSelect.value = "auto";
         }
     });
 });
@@ -459,6 +511,7 @@ document.querySelectorAll("[data-qr-type]").forEach(function (tab) {
 var qrCameraFrame = qrVideo ? qrVideo.closest(".qr-camera-frame") : null;
 
 function stopQrCamera(statusText, badgeClass) {
+    qrCamStarting = false;
     if (qrScanRaf !== null) {
         cancelAnimationFrame(qrScanRaf);
         qrScanRaf = null;
@@ -538,7 +591,9 @@ function scanVideoLoop(timestamp) {
 
 if (startQrCamBtn && stopQrCamBtn && qrVideo) {
     startQrCamBtn.addEventListener("click", function () {
+        if (qrCamStarting || qrStream) return;
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            qrCamStarting = true;
             if (qrStatusBadge) {
                 qrStatusBadge.textContent = "Starting camera...";
                 qrStatusBadge.className = "badge blue";
@@ -552,6 +607,12 @@ if (startQrCamBtn && stopQrCamBtn && qrVideo) {
                     }
                 })
                 .then(function (stream) {
+                    if (qrStream) {
+                        qrStream.getTracks().forEach(function (track) {
+                            track.stop();
+                        });
+                    }
+                    qrCamStarting = false;
                     qrStream = stream;
                     qrVideo.srcObject = stream;
                     var playPromise = qrVideo.play();
@@ -619,7 +680,7 @@ if (qrImageInput) {
                     }
                 }
 
-                var codeMatch = fileName.match(/(?:0000|1000|2000)-\d{5}/);
+                var codeMatch = fileName.match(/(?:0000|1000|2000)-\d{5,}/);
                 if (codeMatch) {
                     lookupTicketByCode(codeMatch[0], "Uploaded File (" + fileName + ")");
                     return;

@@ -9,6 +9,9 @@ use App\Models\PassengerTransaction;
 use App\Models\RouteRequest;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\CargoItemParser;
+use App\Services\QrVerificationService;
+use App\Services\TripLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,26 +20,12 @@ class OperatorController extends Controller
 {
     private function recordActivity(string $moduleName, string $actionText, string $detailText): void
     {
-        $existingLogs = session('operator_activity_log', []);
-        $updatedLogs = [
-            [
-                'time' => date('M d, Y h:i A'),
-                'module' => $moduleName,
-                'action' => $actionText,
-                'detail' => $detailText,
-            ],
-        ];
-
-        $count = 1;
-        foreach ($existingLogs as $entry) {
-            if ($count >= 50) {
-                break;
-            }
-            $updatedLogs[] = $entry;
-            $count++;
-        }
-
-        session(['operator_activity_log' => $updatedLogs]);
+        self::appendSessionLog('operator_activity_log', [
+            'time' => date('M d, Y h:i A'),
+            'module' => $moduleName,
+            'action' => $actionText,
+            'detail' => $detailText,
+        ]);
     }
     private function currentVessel(): string
     {
@@ -79,46 +68,124 @@ class OperatorController extends Controller
         ]);
     }
 
-    public function module(string $moduleName)
+    public function module(Request $request, string $moduleName)
     {
-        $vesselName = null;
-        $sessionUser = session('user');
-        if (is_array($sessionUser) && isset($sessionUser['lantsa'])) {
-            $vesselName = $sessionUser['lantsa'];
-        }
+        $vesselName = trim($this->currentVessel());
+        $hasVessel = $vesselName !== '';
+        $user = session('user', []);
+        $businessName = $user['business'] ?? 'Operator Business';
 
         if ($moduleName === 'vessel-routes') {
-            return view('operator.vessel-routes');
-        } elseif ($moduleName === 'trip-schedule') {
-            return view('operator.trip-schedule', [
-                'trips' => self::tripScheduleRecords($vesselName),
-                'approvedRoutes' => self::operatorRoutes(true),
+            return view('operator.vessel-routes', [
+                'user' => $user,
+                'vesselName' => $hasVessel ? $vesselName : 'Assigned Vessel',
+                'routes' => self::operatorRoutes(),
+                'routeRequests' => self::pendingRouteRequests($hasVessel ? $vesselName : null, $businessName),
+                'places' => self::places(),
             ]);
-        } elseif ($moduleName === 'waiting-list') {
-            return view('operator.waiting-list', [
-                'waitlist' => self::waitlistRecords($vesselName),
-            ]);
-        } elseif ($moduleName === 'check-in') {
-            return view('operator.check-in', [
-                'manifests' => self::manifestRecords($vesselName),
-            ]);
-        } elseif ($moduleName === 'manifest') {
-            return view('operator.manifest', [
-                'manifests' => self::manifestRecords($vesselName),
-            ]);
-        } elseif ($moduleName === 'cargo') {
-            return view('operator.cargo', [
-                'cargos' => self::cargoRecords($vesselName),
-            ]);
-        } elseif ($moduleName === 'reports') {
-            return view('operator.reports');
-        } elseif ($moduleName === 'notifications') {
-            return view('panel.notifications');
-        } elseif ($moduleName === 'profile') {
-            return view('operator.profile');
         }
 
-        abort(404);
+        if ($moduleName === 'reports') {
+            $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+            $range = \App\Services\PortalDataService::reportPeriodRange($period);
+            $bounds = [$range['start'], $range['end']];
+
+            $manifests = $hasVessel
+                ? Manifest::forVessel($vesselName)->whereBetween('created_at', $bounds)->latest()->get()->map(fn ($m) => [
+                    'ref' => $m->ref,
+                    'name' => $m->name,
+                    'contact' => $m->contact,
+                    'route' => TripLifecycleService::normalizeRouteLabel($m->route),
+                    'passengers' => $m->passengers,
+                    'cargo_desc' => $m->cargo_desc ?: ($m->cargo_qty > 0 ? $m->cargo_qty.' item(s)' : 'No cargo'),
+                    'total' => $m->total,
+                    'status' => $m->status,
+                ])->all()
+                : [];
+
+            $cargos = $hasVessel
+                ? Cargo::forVessel($vesselName)->whereBetween('created_at', $bounds)->latest()->get()->map(fn ($c) => [
+                    'ref' => $c->ref,
+                    'sender' => $c->sender,
+                    'sender_contact' => $c->sender_contact,
+                    'receiver' => $c->receiver,
+                    'route' => TripLifecycleService::normalizeRouteLabel($c->route),
+                    'qty' => $c->qty,
+                    'items' => $c->items,
+                    'fee' => $c->fee ?? ($c->qty * self::CARGO_FEE),
+                    'status' => $c->status,
+                ])->all()
+                : [];
+
+            return view('operator.reports', [
+                'period' => $period,
+                'vesselName' => $hasVessel ? $vesselName : 'Assigned Vessel',
+                'manifests' => $manifests,
+                'cargos' => $cargos,
+                'breakdown' => $hasVessel
+                    ? self::operatorTripRevenueBreakdown($vesselName, $period)
+                    : self::emptyRevenueBreakdown($period),
+            ]);
+        }
+
+        $selectedTrip = trim((string) $request->query('trip', ''));
+        $tripFilter = $selectedTrip !== '' ? $selectedTrip : null;
+        $tripSchedules = $hasVessel ? self::tripScheduleRecords($vesselName) : [];
+
+        $buildSeatMaps = static function () use ($hasVessel, $vesselName): array {
+            if (! $hasVessel) {
+                return [];
+            }
+            $maps = [];
+            foreach (Trip::forVessel($vesselName)->latest()->get() as $tripModel) {
+                $maps[$tripModel->code] = self::tripSeatMap($tripModel);
+            }
+
+            return $maps;
+        };
+
+        if ($moduleName === 'trip-schedule') {
+            $seatMaps = $buildSeatMaps();
+            $activeSeatTrip = $selectedTrip !== '' && isset($seatMaps[$selectedTrip])
+                ? $selectedTrip
+                : (array_key_first($seatMaps) ?? '');
+
+            return view('operator.trip-schedule', [
+                'trips' => $tripSchedules,
+                'approvedRoutes' => $hasVessel ? self::operatorRoutes(true) : [],
+                'seatMaps' => $seatMaps,
+                'activeSeatTrip' => $activeSeatTrip,
+                'activeSeatMap' => $activeSeatTrip !== '' ? ($seatMaps[$activeSeatTrip] ?? null) : null,
+            ]);
+        }
+
+        return match ($moduleName) {
+            'waiting-list' => view('operator.waiting-list', [
+                'waitlist' => $hasVessel ? self::waitlistRecords($vesselName, $tripFilter) : [],
+                'tripSchedules' => $tripSchedules,
+                'selectedTrip' => $selectedTrip,
+                'seatMaps' => $buildSeatMaps(),
+            ]),
+            'check-in' => view('operator.check-in', [
+                'manifests' => $hasVessel ? self::manifestRecords($vesselName, $tripFilter) : [],
+                'tripSchedules' => $tripSchedules,
+                'selectedTrip' => $selectedTrip,
+                'seatMaps' => $buildSeatMaps(),
+            ]),
+            'manifest' => view('operator.manifest', [
+                'manifests' => $hasVessel ? self::manifestRecords($vesselName, $tripFilter) : [],
+                'tripSchedules' => $tripSchedules,
+                'selectedTrip' => $selectedTrip,
+            ]),
+            'cargo' => view('operator.cargo', [
+                'cargos' => $hasVessel ? self::cargoRecords($vesselName, $tripFilter) : [],
+                'tripSchedules' => $tripSchedules,
+                'selectedTrip' => $selectedTrip,
+            ]),
+            'notifications' => view('panel.notifications'),
+            'profile' => view('operator.profile'),
+            default => abort(404),
+        };
     }
 
     // ---------- MY VESSEL & ROUTES ACTIONS ----------
@@ -327,10 +394,16 @@ class OperatorController extends Controller
         $formData = $request->validate([
             'route' => 'required|string',
             'departure' => ['required', 'string', 'max:30', 'regex:/^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$/i'],
+            'arrival' => ['nullable', 'string', 'max:30', 'regex:/^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$/i'],
             'capacity' => 'nullable|integer|min:0|max:200',
+            'left_rows' => 'nullable|integer|min:1|max:20',
+            'left_cols' => 'nullable|integer|min:1|max:10',
+            'right_rows' => 'nullable|integer|min:1|max:20',
+            'right_cols' => 'nullable|integer|min:1|max:10',
             'status' => 'nullable|in:Available,Almost Full,Full,Cargo Only,Boarding,On Going,Scheduled,Completed,Cancelled,Not Available',
         ], [
             'departure.regex' => 'Departure time must be in valid format (e.g. 08:30 AM).',
+            'arrival.regex' => 'Arrival time must be in valid format (e.g. 10:00 AM).',
         ]);
 
         $routeParts = explode('|', $formData['route']);
@@ -385,16 +458,29 @@ class OperatorController extends Controller
             $tripCode = 'TS-'.$nextTripNumber++;
         } while (Trip::where('code', $tripCode)->exists());
 
+        $arrivalTime = ! empty($formData['arrival'])
+            ? strtoupper(trim((string) $formData['arrival']))
+            : self::estimateArrivalTime($formData['departure']);
+
+        $leftRows = (int) ($formData['left_rows'] ?? 5);
+        $leftCols = (int) ($formData['left_cols'] ?? 4);
+        $rightRows = (int) ($formData['right_rows'] ?? 5);
+        $rightCols = (int) ($formData['right_cols'] ?? 4);
+
         Trip::create([
             'code' => $tripCode,
             'departure' => $formData['departure'],
-            'arrival' => self::estimateArrivalTime($formData['departure']),
+            'arrival' => $arrivalTime,
             'date' => date('M d, Y'),
             'route' => $routeName,
             'port' => $portName,
             'lantsa' => $vesselName,
             'operator' => $businessName,
             'capacity' => $seatCapacity,
+            'left_rows' => $leftRows,
+            'left_cols' => $leftCols,
+            'right_rows' => $rightRows,
+            'right_cols' => $rightCols,
             'reserved' => 0,
             'seats_left' => $seatsLeftLabel,
             'cargo_count' => 0,
@@ -415,11 +501,13 @@ class OperatorController extends Controller
             'route' => 'required|string|max:100',
             'port' => 'required|string|max:100',
             'departure' => ['required', 'string', 'max:30', 'regex:/^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$/i'],
+            'arrival' => ['nullable', 'string', 'max:30', 'regex:/^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$/i'],
             'capacity' => 'required|integer|min:0|max:200',
             'reserved' => 'required|integer|min:0|max:200',
             'status' => 'required|in:Available,Almost Full,Full,Cargo Only,Boarding,On Going,Scheduled,Completed,Cancelled,Not Available',
         ], [
             'departure.regex' => 'Departure time must be in valid format (e.g. 08:30 AM).',
+            'arrival.regex' => 'Arrival time must be in valid format (e.g. 10:00 AM).',
         ]);
 
         $trip = Trip::where('code', $formData['id'])
@@ -447,6 +535,16 @@ class OperatorController extends Controller
         }
 
         $seatCapacity = (int) $formData['capacity'];
+        $activeBookedSeats = (int) Manifest::where('trip_code', $trip->code)
+            ->whereNotIn('status', ['Cancelled', 'Waiting'])
+            ->sum('passengers');
+
+        if ($seatCapacity < $activeBookedSeats) {
+            return redirect()->route('operator.module', 'trip-schedule')
+                ->withErrors(['capacity' => 'Cannot reduce seat capacity to '.$seatCapacity.' while '.$activeBookedSeats.' active passenger seat(s) are booked on this crossing.'])
+                ->withInput();
+        }
+
         $reservedSeats = $seatCapacity === 0 ? 0 : min($seatCapacity, (int) $formData['reserved']);
         $remainingSeats = max(0, $seatCapacity - $reservedSeats);
 
@@ -467,11 +565,15 @@ class OperatorController extends Controller
             $seatsLeftLabel = $remainingSeats.' left';
         }
 
+        $arrivalTime = ! empty($formData['arrival'])
+            ? strtoupper(trim((string) $formData['arrival']))
+            : ($trip->arrival ?: self::estimateArrivalTime($formData['departure']));
+
         $trip->update([
             'route' => $formData['route'],
             'port' => $formData['port'],
             'departure' => $formData['departure'],
-            'arrival' => self::estimateArrivalTime($formData['departure']),
+            'arrival' => $arrivalTime,
             'capacity' => $seatCapacity,
             'reserved' => $reservedSeats,
             'seats_left' => $seatsLeftLabel,
@@ -491,6 +593,15 @@ class OperatorController extends Controller
                 'route' => $formData['route'],
                 'departure' => $formData['departure'],
             ]);
+
+        $linkedRefs = array_merge(
+            Manifest::where('trip_code', $trip->code)->where('status', '!=', 'Cancelled')->pluck('ref')->all(),
+            Cargo::where('trip_code', $trip->code)->where('status', '!=', 'Cancelled')->pluck('ref')->all()
+        );
+        if (! empty($linkedRefs)) {
+            PassengerTransaction::whereIn('ref', $linkedRefs)
+                ->update(['route' => $formData['route']]);
+        }
 
         self::releaseManifestsForClosedTrip($trip);
         $this->recordActivity('Trip Schedule', 'Updated crossing details', $trip->code.' ('.$tripStatus.')');
@@ -535,6 +646,125 @@ class OperatorController extends Controller
             ->with('status', 'Trip status updated to '.$formData['status'].'.');
     }
 
+    public function tripSeatLayout(Request $request, string $tripCode)
+    {
+        $formData = $request->validate([
+            'left_rows' => 'required|integer|min:1|max:20',
+            'left_cols' => 'required|integer|min:1|max:10',
+            'right_rows' => 'required|integer|min:1|max:20',
+            'right_cols' => 'required|integer|min:1|max:10',
+        ]);
+
+        $trip = Trip::where('code', $tripCode)
+            ->where('lantsa', $this->currentVessel())
+            ->first();
+
+        if (! $trip) {
+            return redirect()->route('operator.module', 'trip-schedule')
+                ->withErrors(['trip' => 'Trip '.$tripCode.' could not be found for your vessel.']);
+        }
+
+        if ($trip->isTerminallyClosed() || (int) $trip->capacity === 0) {
+            return redirect()->route('operator.module', ['module' => 'trip-schedule', 'trip' => $trip->code])
+                ->withErrors(['seat_layout' => 'Cannot update seat layout for a '.$trip->status.' or Cargo Only trip.']);
+        }
+
+        $leftRows = (int) $formData['left_rows'];
+        $leftCols = (int) $formData['left_cols'];
+        $rightRows = (int) $formData['right_rows'];
+        $rightCols = (int) $formData['right_cols'];
+        $newCapacity = ($leftRows * $leftCols) + ($rightRows * $rightCols);
+
+        if ($newCapacity > 200) {
+            return redirect()->route('operator.module', ['module' => 'trip-schedule', 'trip' => $trip->code])
+                ->withErrors(['seat_layout' => 'Total seat capacity ('.$newCapacity.') cannot exceed 200 seats.']);
+        }
+
+        $activeBookedSeats = (int) Manifest::where('trip_code', $trip->code)
+            ->whereNotIn('status', ['Cancelled', 'Waiting'])
+            ->sum('passengers');
+
+        if ($newCapacity < $activeBookedSeats) {
+            return redirect()->route('operator.module', ['module' => 'trip-schedule', 'trip' => $trip->code])
+                ->withErrors(['seat_layout' => 'Cannot set seat layout to '.$newCapacity.' seats while '.$activeBookedSeats.' active seat(s) are already booked.']);
+        }
+
+        $remainingSeats = max(0, $newCapacity - (int) $trip->reserved);
+        $derivedStatus = $remainingSeats === 0
+            ? 'Full'
+            : ($remainingSeats <= 5 ? 'Almost Full' : 'Available');
+
+        $newStatus = in_array($trip->status, ['Available', 'Almost Full', 'Full', 'Scheduled'], true)
+            ? $derivedStatus
+            : $trip->status;
+        $newOpStatus = in_array($trip->op_status, ['Available', 'Almost Full', 'Full', 'Scheduled'], true)
+            ? $derivedStatus
+            : $trip->op_status;
+
+        $trip->update([
+            'left_rows' => $leftRows,
+            'left_cols' => $leftCols,
+            'right_rows' => $rightRows,
+            'right_cols' => $rightCols,
+            'capacity' => $newCapacity,
+            'seats_left' => $remainingSeats === 0 ? 'Full' : $remainingSeats.' left',
+            'status' => $newStatus,
+            'op_status' => $newOpStatus,
+        ]);
+
+        $this->recordActivity('Trip Schedule', 'Updated seat layout', $tripCode.' (L '.$leftRows.'×'.$leftCols.' · R '.$rightRows.'×'.$rightCols.' = '.$newCapacity.' seats)');
+
+        return redirect()->route('operator.module', ['module' => 'trip-schedule', 'trip' => $trip->code])
+            ->with('status', 'Seat layout updated for '.$tripCode.': Left '.$leftRows.'×'.$leftCols.', Right '.$rightRows.'×'.$rightCols.' ('.$newCapacity.' total seats).');
+    }
+
+    public function seatAssign(Request $request)
+    {
+        $formData = $request->validate([
+            'ref' => 'required|string|max:40',
+            'seat_number' => 'nullable|string|max:120',
+        ]);
+
+        $vesselName = $this->currentVessel();
+        $assignError = null;
+        $assignedLabel = null;
+        $passengerName = '';
+
+        DB::transaction(function () use ($formData, $vesselName, &$assignError, &$assignedLabel, &$passengerName): void {
+            $manifest = Manifest::where('ref', $formData['ref'])
+                ->where('lantsa', $vesselName)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $manifest) {
+                $assignError = 'Booking '.$formData['ref'].' could not be found for your vessel.';
+
+                return;
+            }
+
+            $check = \App\Services\PortalDataService::validateSeatAssignment($manifest, $formData['seat_number'] ?? null);
+            if (! $check['ok']) {
+                $assignError = $check['error'];
+
+                return;
+            }
+
+            $manifest->seat_number = $check['seat'];
+            $manifest->save();
+            $assignedLabel = $manifest->seat_number;
+            $passengerName = $manifest->name;
+        });
+
+        if ($assignError !== null) {
+            return redirect()->back()->withErrors(['seat_number' => $assignError]);
+        }
+
+        $this->recordActivity('Seat Assignment', 'Assigned seat '.($assignedLabel ?: 'None'), $formData['ref']);
+
+        return redirect()->back()
+            ->with('status', 'Seat '.($assignedLabel ?: 'cleared').' updated for '.$passengerName.' ('.$formData['ref'].').');
+    }
+
     public function tripDelete(string $tripCode)
     {
         $trip = Trip::where('code', $tripCode)
@@ -556,12 +786,13 @@ class OperatorController extends Controller
 
     // ---------- WAITING LIST ACTIONS ----------
 
-    public function waitlistPromote(string $referenceCode)
+    public function waitlistPromote(Request $request, string $referenceCode)
     {
+        $requestedSeat = strtoupper(trim((string) $request->input('seat_number', '')));
         $vesselName = $this->currentVessel();
         $failureError = null;
 
-        DB::transaction(function () use ($referenceCode, $vesselName, &$failureError) {
+        DB::transaction(function () use ($referenceCode, $vesselName, $requestedSeat, &$failureError) {
             $manifest = Manifest::where('ref', $referenceCode)
                 ->where('lantsa', $vesselName)
                 ->lockForUpdate()
@@ -603,6 +834,15 @@ class OperatorController extends Controller
                 }
             }
 
+            if ($requestedSeat !== '') {
+                $seatCheck = \App\Services\PortalDataService::validateSeatAssignment($manifest, $requestedSeat, $tripModel);
+                if (! $seatCheck['ok']) {
+                    $failureError = $seatCheck['error'];
+
+                    return;
+                }
+                $manifest->seat_number = $seatCheck['seat'];
+            }
             $manifest->status = 'Moved to seat';
             $manifest->save();
 
@@ -649,56 +889,9 @@ class OperatorController extends Controller
 
     public function checkinLookup(Request $request)
     {
-        $ref = trim((string) $request->query('ref', ''));
-        $vessel = $this->currentVessel();
-
-        if ($ref === '' || $vessel === '') {
-            return response()->json([
-                'found' => false,
-                'ref' => $ref,
-                'message' => 'Enter or scan a valid reference code.',
-            ]);
-        }
-
-        $cargo = Cargo::whereRaw('LOWER(ref) = ?', [strtolower($ref)])
-            ->where('lantsa', $vessel)
-            ->first();
-        if ($cargo) {
-            return response()->json([
-                'found' => true,
-                'kind' => 'cargo',
-                'ref' => $cargo->ref,
-                'category' => 'Cargo Delivery Ticket',
-                'holder' => $cargo->sender.' → '.$cargo->receiver.' ('.$cargo->qty.' items)',
-                'route' => $cargo->route.' · '.$cargo->lantsa,
-                'status' => $cargo->status,
-                'lantsa' => $cargo->lantsa,
-            ]);
-        }
-
-        $manifest = Manifest::whereRaw('LOWER(ref) = ?', [strtolower($ref)])
-            ->where('lantsa', $vessel)
-            ->first();
-        if ($manifest) {
-            $isWaitlist = ($manifest->is_waitlist || $manifest->status === 'Waiting');
-
-            return response()->json([
-                'found' => true,
-                'kind' => $isWaitlist ? 'waitlist' : 'passenger',
-                'ref' => $manifest->ref,
-                'category' => $isWaitlist ? 'Waiting List Ticket' : 'Passenger Ticket',
-                'holder' => $manifest->name.' ('.$manifest->passengers.' pax · '.$manifest->cargo_qty.' cargo)',
-                'route' => $manifest->route.' · '.$manifest->lantsa,
-                'status' => $manifest->status,
-                'lantsa' => $manifest->lantsa,
-            ]);
-        }
-
-        return response()->json([
-            'found' => false,
-            'ref' => $ref,
-            'message' => 'Ticket '.$ref.' was not found for '.$vessel.'.',
-        ]);
+        return response()->json(
+            QrVerificationService::lookup((string) $request->query('ref', ''), $this->currentVessel())
+        );
     }
 
     public function checkinVerify(Request $request)
@@ -706,6 +899,7 @@ class OperatorController extends Controller
         $formData = $request->validate([
             'ref' => 'required|string|max:40',
             'ticket_type' => 'nullable|in:auto,passenger,waitlist,cargo',
+            'seat_number' => 'nullable|string|max:120',
             'simulated' => 'nullable|in:0,1',
             'sim_name' => 'nullable|string|max:100',
             'sim_receiver' => 'nullable|string|max:100',
@@ -714,279 +908,21 @@ class OperatorController extends Controller
             'sim_cargo_qty' => 'nullable|integer|min:0|max:99',
             'sim_items' => 'nullable|string|max:150',
         ]);
-        $referenceCode = trim($formData['ref']);
-        $ticketType = $formData['ticket_type'] ?? 'passenger';
-        $vesselName = $this->currentVessel();
 
-        // 1. Check Cargo tickets assigned to this operator's vessel
-        $cargo = Cargo::whereRaw('LOWER(ref) = ?', [strtolower($referenceCode)])
-            ->where('lantsa', $vesselName)
-            ->first();
-        if ($cargo) {
-            if (in_array($cargo->status, ['Cancelled', 'Failed', 'Delivered'], true)) {
-                return redirect()->route('operator.module', 'check-in')
-                    ->withErrors(['ref' => 'Cargo '.$cargo->ref.' is already '.$cargo->status.' and cannot be checked in.']);
-            }
-            $cargoTrip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
-            $terminalStatuses = ['Completed', 'Cancelled', 'Not Available'];
-            if ($cargoTrip && (in_array($cargoTrip->status, $terminalStatuses, true) || in_array($cargoTrip->op_status, $terminalStatuses, true))) {
-                return redirect()->route('operator.module', 'check-in')
-                    ->withErrors(['ref' => 'Cannot check in cargo '.$cargo->ref.' because the trip is '.$cargoTrip->status.'.']);
-            }
+        $result = QrVerificationService::verify(
+            $formData,
+            $this->currentVessel(),
+            fn (string $mod, string $act, string $det) => $this->recordActivity($mod, $act, $det)
+        );
 
-            $cargo->status = 'In transit';
-            $cargo->save();
-
-            PassengerTransaction::where('ref', $cargo->ref)
-                ->update(['status' => 'In transit']);
-
-            $this->recordActivity('Check-in', 'Verified cargo QR ticket', $cargo->ref.' (In transit)');
-
-            return redirect()->route('operator.module', 'check-in')
-                ->with('status', 'QR Ticket Verified [CARGO]: Tracking '.$cargo->ref.' ('.$cargo->items.', '.$cargo->qty.' items from '.$cargo->sender.' to '.$cargo->receiver.') checked in and marked In transit.');
+        $targetModule = $result['target'] === 'cargo' ? 'cargo' : 'check-in';
+        if (! $result['ok']) {
+            return redirect()->route('operator.module', $targetModule)
+                ->withErrors(['ref' => $result['error']]);
         }
 
-        // 2. Check Waiting list / Passenger manifest records assigned to this operator's vessel
-        $manifest = Manifest::whereRaw('LOWER(ref) = ?', [strtolower($referenceCode)])
-            ->where('lantsa', $vesselName)
-            ->first();
-        if ($manifest) {
-            $checkInError = null;
-            $wasWaitlist = ($manifest->status === 'Waiting' || $manifest->is_waitlist || $ticketType === 'waitlist');
-
-            DB::transaction(function () use ($manifest, &$checkInError) {
-                $lockedManifest = Manifest::where('id', $manifest->id)->lockForUpdate()->first();
-                if (! $lockedManifest || $lockedManifest->status === 'Cancelled') {
-                    $checkInError = 'Ticket '.$manifest->ref.' was cancelled and cannot be checked in.';
-
-                    return;
-                }
-
-                $previouslyOccupiedSeats = self::manifestOccupiesSeats($lockedManifest);
-                $trip = self::findTripForRecord($lockedManifest->trip_code, $lockedManifest->lantsa, $lockedManifest->route, $lockedManifest->departure);
-                if ($trip) {
-                    $trip = Trip::where('id', $trip->id)->lockForUpdate()->first();
-                    $blockedStatuses = $previouslyOccupiedSeats
-                        ? ['Completed', 'Cancelled', 'Not Available']
-                        : self::CLOSED_TRIP_STATUSES;
-                    if ($trip && (in_array($trip->status, $blockedStatuses, true) || in_array($trip->op_status, $blockedStatuses, true))) {
-                        $checkInError = 'Cannot check in '.$lockedManifest->ref.' because the trip is '.$trip->status.'.';
-
-                        return;
-                    }
-                }
-
-                if (! $previouslyOccupiedSeats && $trip) {
-                    if ((int) $trip->capacity === 0) {
-                        $checkInError = 'Cannot check in passenger ticket '.$lockedManifest->ref.' onto a Cargo Only trip.';
-
-                        return;
-                    }
-                    $remainingSeats = max(0, (int) $trip->capacity - (int) $trip->reserved);
-                    if ($remainingSeats < (int) $lockedManifest->passengers) {
-                        $checkInError = 'Not enough available seats to check in waiting list ticket '.$lockedManifest->ref.'.';
-
-                        return;
-                    }
-                    self::adjustTripReservedSeats($trip, (int) $lockedManifest->passengers);
-                }
-
-                $lockedManifest->status = 'Checked in';
-                $lockedManifest->save();
-
-                PassengerTransaction::where('ref', $lockedManifest->ref)
-                    ->update(['status' => 'Checked in']);
-            });
-
-            if ($checkInError !== null) {
-                return redirect()->route('operator.module', 'check-in')
-                    ->withErrors(['ref' => $checkInError]);
-            }
-
-            $manifest->refresh();
-            $this->recordActivity('Check-in', 'Checked in passenger ticket', $manifest->ref.' ('.$manifest->name.')');
-
-            $ticketLabel = 'PASSENGER';
-            if ($wasWaitlist) {
-                $ticketLabel = 'WAITLIST PASSENGER';
-            }
-
-            $cargoDescLabel = 'None';
-            if ($manifest->cargo_desc !== null && $manifest->cargo_desc !== '') {
-                $cargoDescLabel = $manifest->cargo_desc;
-            }
-
-            return redirect()->route('operator.module', 'check-in')
-                ->with('status', 'QR Ticket Verified ['.$ticketLabel.']: '.$manifest->name.' (Ref: '.$manifest->ref.', '.$manifest->passengers.' pax, Cargo: '.$cargoDescLabel.') is now Checked in.');
-        }
-
-        // 3. Support Quick Simulate QR scan when no matching DB ticket exists yet
-        $simulatedFlag = '0';
-        if (isset($formData['simulated'])) {
-            $simulatedFlag = $formData['simulated'];
-        }
-        $isSimulated = ($simulatedFlag === '1')
-            || in_array($referenceCode, ['0000-00003', '0000-00005', '0000-00111'], true);
-
-        if ($isSimulated && $vesselName !== '') {
-            $simRoute = '';
-            if (isset($formData['sim_route'])) {
-                $simRoute = trim((string) $formData['sim_route']);
-            }
-            if ($simRoute === '') {
-                $vesselTrips = self::tripScheduleRecords($vesselName);
-                if (isset($vesselTrips[0]['route'])) {
-                    $simRoute = $vesselTrips[0]['route'];
-                } else {
-                    $approvedRoutes = self::operatorRoutes();
-                    if (isset($approvedRoutes[0]['route'])) {
-                        $simRoute = $approvedRoutes[0]['route'];
-                    } else {
-                        $simRoute = 'Surigao City → Dinagat';
-                    }
-                }
-            }
-            $trip = self::findTripForRecord(null, $vesselName, $simRoute);
-            if ($trip && (in_array($trip->status, self::CLOSED_TRIP_STATUSES, true) || in_array($trip->op_status, self::CLOSED_TRIP_STATUSES, true))) {
-                return redirect()->route('operator.module', 'check-in')
-                    ->withErrors(['ref' => 'Cannot run simulated QR scan because trip '.$trip->code.' is '.$trip->status.'.']);
-            }
-
-            $tripCode = null;
-            $tripDeparture = '12:00 PM';
-            $tripDate = date('d-m-Y');
-            if ($trip !== null) {
-                $tripCode = $trip->code;
-                $tripDeparture = $trip->departure;
-                $tripDate = $trip->date;
-            }
-
-            if ($ticketType === 'cargo' || $referenceCode === '0000-00111') {
-                $cargoRef = $referenceCode;
-                if (Cargo::whereRaw('LOWER(ref) = ?', [strtolower($referenceCode)])->exists()) {
-                    $cargoRef = self::generateReferenceCode(Cargo::class, self::CARGO_TICKET_PREFIX);
-                }
-
-                $cargoQty = 9;
-                if (isset($formData['sim_cargo_qty'])) {
-                    $cargoQty = (int) $formData['sim_cargo_qty'];
-                }
-                if ($cargoQty < 1) {
-                    $cargoQty = 1;
-                }
-
-                $senderName = 'Robert Zabala';
-                if (isset($formData['sim_name']) && trim((string) $formData['sim_name']) !== '') {
-                    $senderName = trim((string) $formData['sim_name']);
-                }
-
-                $receiverName = 'Earl Fermillan';
-                if (isset($formData['sim_receiver']) && trim((string) $formData['sim_receiver']) !== '') {
-                    $receiverName = trim((string) $formData['sim_receiver']);
-                }
-
-                $itemsDesc = 'Cargo Package ('.$cargoQty.')';
-                if (isset($formData['sim_items']) && trim((string) $formData['sim_items']) !== '') {
-                    $itemsDesc = trim((string) $formData['sim_items']);
-                }
-
-                $createdCargo = Cargo::create([
-                    'ref' => $cargoRef,
-                    'trip_code' => $tripCode,
-                    'sender' => $senderName,
-                    'sender_contact' => '09171234567',
-                    'receiver' => $receiverName,
-                    'receiver_contact' => '09187654321',
-                    'items' => $itemsDesc,
-                    'qty' => $cargoQty,
-                    'route' => $simRoute,
-                    'departure' => $tripDeparture,
-                    'lantsa' => $vesselName,
-                    'fee' => $cargoQty * self::CARGO_FEE,
-                    'status' => 'In transit',
-                ]);
-                self::adjustTripCargoCount($trip, $cargoQty);
-
-                return redirect()->route('operator.module', 'cargo')
-                    ->with('status', 'Simulated QR Ticket Verified [CARGO]: Tracking '.$createdCargo->ref.' ('.$createdCargo->items.') added and marked In transit.');
-            }
-
-            if ($trip && (int) $trip->capacity === 0) {
-                return redirect()->route('operator.module', 'check-in')
-                    ->withErrors(['ref' => 'Trip '.$trip->code.' is Cargo Only and cannot accept passenger QR check-ins.']);
-            }
-
-            $manifestRef = $referenceCode;
-            if (Manifest::whereRaw('LOWER(ref) = ?', [strtolower($referenceCode)])->exists()) {
-                $manifestRef = self::generateReferenceCode(Manifest::class, self::PASSENGER_TICKET_PREFIX);
-            }
-            $isWaitlistSim = ($ticketType === 'waitlist' || $referenceCode === '0000-00005');
-
-            if (isset($formData['sim_passengers'])) {
-                $paxCount = (int) $formData['sim_passengers'];
-            } elseif ($isWaitlistSim) {
-                $paxCount = 2;
-            } else {
-                $paxCount = 3;
-            }
-            if ($paxCount < 1) {
-                $paxCount = 1;
-            }
-
-            if (isset($formData['sim_cargo_qty'])) {
-                $cargoQty = (int) $formData['sim_cargo_qty'];
-            } elseif ($isWaitlistSim) {
-                $cargoQty = 0;
-            } else {
-                $cargoQty = 2;
-            }
-            if ($cargoQty < 0) {
-                $cargoQty = 0;
-            }
-
-            if (isset($formData['sim_name']) && trim((string) $formData['sim_name']) !== '') {
-                $paxName = trim((string) $formData['sim_name']);
-            } elseif ($isWaitlistSim) {
-                $paxName = 'Pedro Lim';
-            } else {
-                $paxName = 'Juan Reyes';
-            }
-
-            $cargoDesc = 'None';
-            if ($cargoQty > 0) {
-                $cargoDesc = $cargoQty.' item(s)';
-            }
-
-            $createdManifest = Manifest::create([
-                'ref' => $manifestRef,
-                'trip_code' => $tripCode,
-                'name' => $paxName,
-                'contact' => '09171234567',
-                'route' => $simRoute,
-                'departure' => $tripDeparture,
-                'date' => $tripDate,
-                'lantsa' => $vesselName,
-                'passengers' => $paxCount,
-                'cargo_qty' => $cargoQty,
-                'cargo_desc' => $cargoDesc,
-                'total' => ($paxCount * self::PASSENGER_FARE) + ($cargoQty * self::CARGO_FEE),
-                'is_waitlist' => $isWaitlistSim,
-                'active_for_user' => true,
-                'status' => 'Checked in',
-            ]);
-            self::adjustTripReservedSeats($trip, $paxCount);
-
-            $ticketLabel = 'PASSENGER';
-            if ($isWaitlistSim) {
-                $ticketLabel = 'WAITLIST PASSENGER';
-            }
-
-            return redirect()->route('operator.module', 'check-in')
-                ->with('status', 'Simulated QR Ticket Verified ['.$ticketLabel.']: '.$createdManifest->name.' (Ref: '.$createdManifest->ref.') added to check-in list and marked Checked in.');
-        }
-
-        return redirect()->route('operator.module', 'check-in')
-            ->with('status', 'QR Ticket / Reference "'.$referenceCode.'" not found in Passenger, Waiting List, or Cargo records.');
+        return redirect()->route('operator.module', $targetModule)
+            ->with('status', $result['status']);
     }
 
     public function checkinDelete(string $referenceCode)
@@ -1015,13 +951,30 @@ class OperatorController extends Controller
 
     public function manifestExport()
     {
-        $vesselName = session('user')['lantsa'] ?? null;
-        $csvRows = [['Reference', 'Passenger', 'Contact', 'Route', 'Passengers', 'Cargo', 'Status']];
-        foreach (self::manifestRecords($vesselName) as $manifest) {
-            $csvRows[] = [$manifest['ref'], $manifest['name'], $manifest['contact'], $manifest['route'], $manifest['passengers'], $manifest['cargo_desc'] ?? 'None', $manifest['status']];
+        $vesselName = trim($this->currentVessel());
+        $manifests = $vesselName !== '' ? self::manifestRecords($vesselName) : [];
+        $csvRows = [['Reference Code', 'Passenger Name', 'Contact', 'Route', 'Departure', 'Passengers', 'Cargo', 'Total Paid (PHP)', 'Status']];
+
+        foreach ($manifests as $manifest) {
+            $csvRows[] = [
+                $manifest['ref'],
+                $manifest['name'],
+                $manifest['contact'],
+                TripLifecycleService::normalizeRouteLabel($manifest['route']),
+                $manifest['departure'],
+                $manifest['passengers'],
+                $manifest['cargo_desc'] ?? 'None',
+                number_format((float) $manifest['total'], 2, '.', ''),
+                $manifest['status'],
+            ];
         }
 
-        return self::csvDownload('operator-manifest.csv', $csvRows);
+        return self::csvDownload('operator-manifest.csv', $csvRows, [
+            'Report' => 'SURSEA Operator Passenger Manifest',
+            'Vessel' => $vesselName !== '' ? $vesselName : 'Assigned Vessel',
+            'Generated' => date('M d, Y h:i A'),
+            'Total Records' => (string) count($manifests),
+        ]);
     }
 
     // ---------- CARGO ACTIONS ----------
@@ -1048,67 +1001,25 @@ class OperatorController extends Controller
             'qty' => 'nullable|integer|min:1|max:9999',
         ], self::phPhoneMessages(['sender_contact', 'receiver_contact']));
 
-        $parsedItems = [];
-        $totalQuantity = 0;
-        $cargoNames = [];
-        if (isset($formData['cargo_name']) && is_array($formData['cargo_name'])) {
-            $cargoNames = $formData['cargo_name'];
-        }
-        foreach ($cargoNames as $index => $cargoName) {
-            $cargoName = trim((string) $cargoName);
-            if ($cargoName === '') {
-                continue;
-            }
-            $cargoQuantity = 1;
-            if (isset($formData['cargo_qty'][$index])) {
-                $cargoQuantity = (int) $formData['cargo_qty'][$index];
-            }
-            if ($cargoQuantity < 1) {
-                $cargoQuantity = 1;
-            }
-            $parsedItems[] = $cargoName.' ('.$cargoQuantity.')';
-            $totalQuantity += $cargoQuantity;
-        }
-
-        if (empty($parsedItems)) {
-            $itemsDescription = 'General Cargo';
-            if (isset($formData['items']) && $formData['items'] !== '') {
-                $itemsDescription = $formData['items'];
-            }
-            $totalQuantity = 1;
-            if (isset($formData['qty'])) {
-                $totalQuantity = (int) $formData['qty'];
-            }
-            if ($totalQuantity < 1) {
-                $totalQuantity = 1;
-            }
-        } else {
-            $itemsDescription = implode(', ', $parsedItems);
-        }
-
-        if (strlen($itemsDescription) > 255) {
+        $parsedCargo = CargoItemParser::parse($formData);
+        if ($parsedCargo['error'] !== null) {
             return redirect()->route('operator.module', 'cargo')
-                ->withErrors(['cargo_name' => 'Combined cargo description exceeds the 255-character limit.'])
+                ->withErrors(['cargo_name' => $parsedCargo['error']])
                 ->withInput();
         }
+        $itemsDescription = $parsedCargo['items'];
+        $totalQuantity = $parsedCargo['qty'];
 
-        if (array_key_exists('fee', $formData) && $formData['fee'] !== null && $formData['fee'] !== '') {
-            $cargoFee = (int) $formData['fee'];
-        } else {
-            $cargoFee = $totalQuantity * self::CARGO_FEE;
-        }
+        $cargoFee = (array_key_exists('fee', $formData) && $formData['fee'] !== null && $formData['fee'] !== '')
+            ? (int) $formData['fee']
+            : ($totalQuantity * self::CARGO_FEE);
 
-        $vesselName = $this->currentVessel();
-        if ($vesselName === '') {
-            $vesselName = $request->session()->get('user.lantsa', 'Lantsa');
-        }
-        $routeName = 'Surigao City → Dinagat';
-        if (isset($formData['route']) && $formData['route'] !== '') {
-            $routeName = $formData['route'];
-        }
+        $vesselName = $this->currentVessel() ?: $request->session()->get('user.lantsa', 'Lantsa');
+        $routeName = (isset($formData['route']) && $formData['route'] !== '') ? $formData['route'] : 'Surigao City → Dinagat';
+
         $referenceCode = self::generateReferenceCode(Cargo::class, self::CARGO_TICKET_PREFIX);
-        $trip = self::findTripForRecord(null, $vesselName, $routeName);
-        if ($trip && (in_array($trip->status, self::CLOSED_TRIP_STATUSES, true) || in_array($trip->op_status, self::CLOSED_TRIP_STATUSES, true))) {
+        $trip = TripLifecycleService::findOpenOrLatestTrip($vesselName, $routeName);
+        if ($trip && $trip->isClosed()) {
             return redirect()->route('operator.module', 'cargo')
                 ->withErrors(['cargo' => 'The selected route trip is already '.$trip->status.' and cannot accept new cargo.'])
                 ->withInput();
@@ -1161,6 +1072,11 @@ class OperatorController extends Controller
                 ->withErrors(['cargo' => 'Cargo '.$formData['ref'].' could not be found for your vessel.']);
         }
 
+        if ($cargo->status === 'Cancelled') {
+            return redirect()->route('operator.module', 'cargo')
+                ->withErrors(['cargo' => 'Cancelled cargo '.$cargo->ref.' cannot have its amount updated.']);
+        }
+
         $cargo->fee = (int) $formData['fee'];
         $cargo->save();
 
@@ -1204,41 +1120,25 @@ class OperatorController extends Controller
             return redirect()->route('operator.module', 'cargo')
                 ->withErrors(['cargo' => 'Cargo '.$formData['ref'].' could not be found for your vessel.']);
         }
+
         if ($cargo->status === 'Cancelled') {
             return redirect()->route('operator.module', 'cargo')
                 ->withErrors(['cargo' => 'Cancelled cargo '.$cargo->ref.' cannot be reactivated or edited.']);
         }
 
-        if (isset($formData['cargo_name']) && is_array($formData['cargo_name'])) {
-            $parsedItems = [];
-            $totalQuantity = 0;
-            foreach ($formData['cargo_name'] as $index => $cargoName) {
-                $cargoName = trim((string) $cargoName);
-                if ($cargoName === '') {
-                    continue;
-                }
-                $cargoQuantity = isset($formData['cargo_qty'][$index]) ? (int) $formData['cargo_qty'][$index] : 1;
-                if ($cargoQuantity < 1) {
-                    $cargoQuantity = 1;
-                }
-                $parsedItems[] = $cargoName.' ('.$cargoQuantity.')';
-                $totalQuantity += $cargoQuantity;
-            }
+        $parsedCargo = CargoItemParser::parse(
+            $formData,
+            ! (isset($formData['cargo_name']) && is_array($formData['cargo_name']))
+        );
+        if ($parsedCargo['error'] !== null) {
+            $message = $parsedCargo['error'] === 'Please enter at least one cargo item.'
+                ? 'Please add at least one cargo item.'
+                : $parsedCargo['error'];
 
-            if (empty($parsedItems)) {
-                return back()->withErrors(['cargo_name' => 'Please add at least one cargo item.'])->withInput();
-            }
-
-            $itemsDescription = implode(', ', $parsedItems);
-            $newQty = $totalQuantity;
-        } else {
-            $itemsDescription = trim((string) ($formData['items'] ?? 'General Cargo'));
-            $newQty = max(1, (int) ($formData['qty'] ?? 1));
+            return back()->withErrors(['cargo_name' => $message])->withInput();
         }
-
-        if (strlen($itemsDescription) > 255) {
-            return back()->withErrors(['cargo_name' => 'Combined cargo description exceeds the 255-character limit.'])->withInput();
-        }
+        $itemsDescription = $parsedCargo['items'];
+        $newQty = $parsedCargo['qty'];
 
         $oldQty = (int) $cargo->qty;
         $oldActive = ! in_array($cargo->status, ['Cancelled', 'Failed'], true);
@@ -1347,39 +1247,53 @@ class OperatorController extends Controller
 
     // ---------- REPORTS, NOTIFICATIONS & PROFILE ----------
 
-    public function reportsExport()
+    public function reportsExport(Request $request)
     {
-        $vesselName = session('user')['lantsa'] ?? null;
-        $breakdown = self::operatorTripRevenueBreakdown($vesselName);
+        $vesselName = trim($this->currentVessel());
+        $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+        $breakdown = $vesselName !== ''
+            ? self::operatorTripRevenueBreakdown($vesselName, $period)
+            : self::emptyRevenueBreakdown($period);
+
+        // Separate Passengers and Seat Capacity into numeric columns so Excel never parses "1 / 40" as a date ("Jan-40").
         $csvRows = [
-            ['Departure', 'Route', 'Passengers (Reserved/Cap)', 'Passenger Revenue (PHP)', 'Cargo Items', 'Cargo Freight (PHP)', 'Total Gross Revenue (PHP)', 'Status'],
+            ['Date', 'Departure', 'Route', 'Passengers', 'Seat Capacity', 'Passenger Revenue (PHP)', 'Cargo Items', 'Cargo Freight (PHP)', 'Total Gross Revenue (PHP)', 'Status'],
         ];
 
         foreach ($breakdown['trip_rows'] as $trip) {
             $csvRows[] = [
+                $trip['date'] ?? date('M d, Y'),
                 $trip['departure'],
-                $trip['route'],
-                $trip['passengers'].' / '.$trip['capacity'],
-                $trip['passenger_revenue'],
+                TripLifecycleService::normalizeRouteLabel($trip['route']),
+                $trip['passengers'],
+                $trip['capacity'],
+                number_format((float) $trip['passenger_revenue'], 2, '.', ''),
                 $trip['cargo_items'],
-                $trip['cargo_revenue'],
-                $trip['gross_revenue'],
+                number_format((float) $trip['cargo_revenue'], 2, '.', ''),
+                number_format((float) $trip['gross_revenue'], 2, '.', ''),
                 $trip['status'],
             ];
         }
 
         $csvRows[] = [
             'TOTAL',
-            $breakdown['trip_count'].' Trips',
-            $breakdown['total_passengers'].' / '.$breakdown['total_seat_capacity'].' seats',
-            $breakdown['passenger_revenue'],
-            $breakdown['total_cargo_items'].' items',
-            $breakdown['cargo_revenue'],
-            $breakdown['gross_revenue'],
+            $breakdown['trip_count'].' Trip(s)',
+            '',
+            $breakdown['total_passengers'],
+            $breakdown['total_seat_capacity'],
+            number_format((float) $breakdown['passenger_revenue'], 2, '.', ''),
+            $breakdown['total_cargo_items'],
+            number_format((float) $breakdown['cargo_revenue'], 2, '.', ''),
+            number_format((float) $breakdown['gross_revenue'], 2, '.', ''),
             '',
         ];
 
-        return self::csvDownload('operator-operations-revenue.csv', $csvRows);
+        return self::csvDownload('operator-'.$period.'-operations-revenue.csv', $csvRows, [
+            'Report' => 'SURSEA Operator Operations & Revenue Report',
+            'Vessel' => $vesselName !== '' ? $vesselName : 'Assigned Vessel',
+            'Period' => $breakdown['period_label'].' ('.$breakdown['range_label'].')',
+            'Generated' => date('M d, Y h:i A'),
+        ]);
     }
 
     public function notificationRead(Request $request, string $notificationId)
@@ -1440,7 +1354,10 @@ class OperatorController extends Controller
                 $vesselConflict = Lantsa::whereRaw('LOWER(lantsa) = ?', [$normalizedNewVessel])->exists()
                     || Trip::whereRaw('LOWER(lantsa) = ?', [$normalizedNewVessel])->exists()
                     || RouteRequest::whereRaw('LOWER(lantsa) = ?', [$normalizedNewVessel])
-                        ->where('user_id', '!=', $operatorUser->id)
+                        ->where(function ($query) use ($operatorUser) {
+                            $query->whereNull('user_id')
+                                ->orWhere('user_id', '!=', $operatorUser->id);
+                        })
                         ->exists();
             }
 

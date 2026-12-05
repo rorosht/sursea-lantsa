@@ -13,9 +13,10 @@
 </div>
 
 @php
+    $scannerVessel = trim((string) (session('user')['lantsa'] ?? ''));
     $checkedInCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') === 'Checked in'));
     $pendingCheckinCount = count(array_filter($manifests, fn ($m) => ! in_array($m['status'] ?? '', ['Checked in', 'Cancelled'], true)));
-    $nextTrip = \App\Http\Controllers\Controller::tripScheduleRecords(session('user')['lantsa'] ?? null)[0] ?? null;
+    $nextTrip = $scannerVessel !== '' ? (\App\Http\Controllers\Controller::tripScheduleRecords($scannerVessel)[0] ?? null) : null;
 @endphp
 
 <div class="stat-grid cols-3">
@@ -57,6 +58,14 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" placeholder="Search reference code or passenger">
+        <form method="GET" action="{{ route('operator.module', 'check-in') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Checked in">Checked in</option>
@@ -72,10 +81,13 @@
         <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
+                    <th>Position</th>
                     <th>Reference</th>
                     <th>Passenger</th>
                     <th>Route</th>
                     <th class="manifest-num-cell">Passengers</th>
+                    <th>Amount</th>
+                    <th>Seat #</th>
                     <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -84,20 +96,11 @@
             <tbody>
                 @forelse($manifests as $row)
                     @php
-                        $paxCargoLabels = [];
-                        if (($row['cargo_qty'] ?? 0) > 0) {
-                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
-                                $trimmedCargoLabel = trim($rawCargoLabel);
-                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
-                                    $paxCargoLabels[] = $trimmedCargoLabel;
-                                }
-                            }
-                            if (empty($paxCargoLabels)) {
-                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
-                            }
-                        }
+                        $rowSeatMap = $seatMaps[$row['trip_code'] ?? ''] ?? null;
+                        $availableSeats = $rowSeatMap['available'] ?? [];
                     @endphp
                     <tr>
+                        <td class="nowrap"><strong>{{ ($row['position'] ?? '—') === '—' ? '—' : '#'.$row['position'] }}</strong></td>
                         <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
                         <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
@@ -105,16 +108,28 @@
                         </td>
                         <td class="manifest-route-cell">{{ $row['route'] }}</td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
-                        <td class="manifest-cargo-cell">
-                            @if(count($paxCargoLabels) > 0)
-                                <div class="cargo-items-list">
-                                    @foreach($paxCargoLabels as $cargoLabel)
-                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
-                                    @endforeach
-                                </div>
+                        <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>
+                        <td class="nowrap">
+                            @if($row['status'] !== 'Cancelled')
+                                <form method="POST" action="{{ route('operator.seats.assign') }}" class="inline-action-form">
+                                    @csrf
+                                    <input type="hidden" name="ref" value="{{ $row['ref'] }}">
+                                    <select name="seat_number" class="input-select compact-select seat-select" aria-label="Assign seat" onchange="this.form.submit()">
+                                        <option value="">None</option>
+                                        @if(!empty($row['seat_number']))
+                                            <option value="{{ $row['seat_number'] }}" selected>{{ $row['seat_number'] }}</option>
+                                        @endif
+                                        @foreach($availableSeats as $seatOpt)
+                                            <option value="{{ $seatOpt }}">{{ $seatOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                </form>
                             @else
-                                <span class="muted">None</span>
+                                <span class="muted">—</span>
                             @endif
+                        </td>
+                        <td class="manifest-cargo-cell">
+                            @include('partials.cargo-chips', ['raw' => $row['cargo_desc'] ?? '', 'qty' => $row['cargo_qty'] ?? 0])
                         </td>
                         <td class="manifest-status-cell">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
@@ -156,7 +171,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="muted">No reservations to verify yet.</td>
+                        <td colspan="10" class="muted">No reservations to verify yet.</td>
                     </tr>
                 @endforelse
             </tbody>

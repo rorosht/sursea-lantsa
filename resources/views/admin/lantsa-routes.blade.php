@@ -4,11 +4,6 @@
 @section('crumb', 'Lantsa & Routes')
 
 @section('content')
-@php
-    $routeRequests = \App\Http\Controllers\Controller::routeRequests();
-    $pendingRouteReqs = \App\Http\Controllers\Controller::pendingRouteRequestsCount();
-@endphp
-
 <div class="page-head">
     <div>
         <p class="eyebrow">ADMIN MANAGEMENT</p>
@@ -37,7 +32,7 @@
             <p class="stat-label">Active routes</p>
             @include('partials.icon', ['name' => 'pin'])
         </div>
-        <p class="stat-number">{{ count(array_filter($lantsas, fn ($v) => $v['status'] === 'Active')) }}</p>
+        <p class="stat-number">{{ $activeLantsasCount }}</p>
         <p class="stat-note">Open for reservations</p>
     </div>
     <div class="stat-card">
@@ -53,7 +48,7 @@
             <p class="stat-label">Suspended vessels</p>
             @include('partials.icon', ['name' => 'shield'])
         </div>
-        <p class="stat-number">{{ count(array_filter($lantsas, fn ($v) => $v['status'] === 'Suspended')) }}</p>
+        <p class="stat-number">{{ $suspendedLantsasCount }}</p>
         <p class="stat-note">Not accepting trips</p>
     </div>
 </div>
@@ -225,12 +220,8 @@
             </thead>
             <tbody>
                 @forelse($routeRequests as $req)
-                    @php
-                        $reqFare = is_numeric($req['fare']) ? '₱'.$req['fare'] : $req['fare'];
-                        $reqCargo = is_numeric($req['cargo_fee']) ? '₱'.$req['cargo_fee'].' / item' : $req['cargo_fee'];
-                    @endphp
                     <tr>
-                        <td><strong>{{ $req['id'] }}</strong></td>
+                        <td class="nowrap"><strong>{{ $req['id'] }}</strong></td>
                         <td>
                             <strong>{{ $req['lantsa'] }}</strong>
                             <br>
@@ -241,21 +232,19 @@
                             <br>
                             <small class="muted">Via {{ $req['port'] }}</small>
                         </td>
-                        <td>
+                        <td class="nowrap">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span>
                         </td>
-                        <td>{{ $reqFare }} · {{ $reqCargo }}</td>
-                        <td>{{ $req['submitted'] ?? 'Today' }}</td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
-                        <td>
+                        <td class="nowrap">{{ is_numeric($req['fare']) ? '₱'.$req['fare'] : $req['fare'] }} · {{ is_numeric($req['cargo_fee']) ? '₱'.$req['cargo_fee'].' / item' : $req['cargo_fee'] }}</td>
+                        <td class="nowrap">{{ $req['submitted'] ?? 'Today' }}</td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
+                        <td class="nowrap">
                             <div class="action-group">
-                                @if($req['status'] !== 'Approved')
-                                    <form method="POST" action="{{ route('admin.route-requests.decide', $req['id']) }}">
-                                        @csrf
-                                        <input type="hidden" name="decision" value="Approved">
-                                        <button type="submit" class="btn btn-blue btn-sm">Approve</button>
-                                    </form>
-                                @endif
+                                <form method="POST" action="{{ route('admin.route-requests.decide', $req['id']) }}">
+                                    @csrf
+                                    <input type="hidden" name="decision" value="Approved">
+                                    <button type="submit" class="btn btn-blue btn-sm">Approve</button>
+                                </form>
                                 @if($req['status'] !== 'Rejected')
                                     <form method="POST" action="{{ route('admin.route-requests.decide', $req['id']) }}">
                                         @csrf
@@ -274,7 +263,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No route approval requests found.</td>
+                        <td colspan="8" class="muted">No pending route approval requests. Approved routes are automatically moved to the Lantsa directory above.</td>
                     </tr>
                 @endforelse
             </tbody>

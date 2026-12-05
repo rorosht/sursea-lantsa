@@ -4,60 +4,52 @@
 @section('crumb', 'Operations Reports & Revenue')
 
 @section('content')
-@php
-    $lantsa = session('user')['lantsa'] ?? null;
-    $vesselName = $lantsa ?: 'Assigned Vessel';
-    $manifests = \App\Http\Controllers\Controller::manifestRecords($lantsa);
-    $cargos = \App\Http\Controllers\Controller::cargoRecords($lantsa);
-    $breakdown = \App\Http\Controllers\Controller::operatorTripRevenueBreakdown($lantsa);
-
-    $tripRows = $breakdown['trip_rows'];
-    $totalPassengers = $breakdown['total_passengers'];
-    $passengerRevenue = $breakdown['passenger_revenue'];
-    $totalCargoItems = $breakdown['total_cargo_items'];
-    $totalCargoCapacity = $breakdown['total_cargo_capacity'];
-    $cargoRevenue = $breakdown['cargo_revenue'];
-    $grossRevenue = $breakdown['gross_revenue'];
-    $totalSeatCap = $breakdown['total_seat_capacity'];
-    $completedTripsCount = $breakdown['completed_trips'];
-    $utilPct = $breakdown['utilization_pct'];
-@endphp
-
 <div class="page-head">
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Operations Reports &amp; Revenue</h1>
-        <p class="subtitle">Daily gross revenue, passenger fare collections, cargo freight capacity, trips, and transaction logs for {{ $vesselName }}.</p>
+        <p class="subtitle">{{ $breakdown['period_label'] }} gross revenue, passenger fare collections, cargo freight, trips, and transaction logs for {{ $vesselName }} ({{ $breakdown['range_label'] }}).</p>
     </div>
-    <a href="{{ route('operator.reports.export') }}" class="btn btn-blue">
-        Export operations &amp; revenue CSV @include('partials.icon', ['name' => 'download'])
-    </a>
+
+    <div class="head-filters">
+        <div class="period-tabs" role="tablist" aria-label="Report period">
+            @foreach(['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'] as $key => $label)
+                <a
+                    href="{{ route('operator.module', ['module' => 'reports', 'period' => $key]) }}"
+                    @class(['period-tab', 'active' => $period === $key])
+                >{{ $label }}</a>
+            @endforeach
+        </div>
+        <a href="{{ route('operator.reports.export', ['period' => $period]) }}" class="btn btn-blue">
+            Export {{ strtolower($breakdown['period_label']) }} CSV @include('partials.icon', ['name' => 'download'])
+        </a>
+    </div>
 </div>
 
 <div class="stat-grid cols-3">
-    <div class="stat-card" style="background-color: #77F0FF">
+    <div class="stat-card tone-teal">
         <div class="stat-top">
             <p class="stat-label">Total gross revenue</p>
             @include('partials.icon', ['name' => 'chart'])
         </div>
-        <p class="stat-number">₱{{ number_format($grossRevenue) }}</p>
-        <p class="stat-note">Passenger fares + cargo freight today</p>
+        <p class="stat-number">₱{{ number_format($breakdown['gross_revenue']) }}</p>
+        <p class="stat-note">Passenger fares + cargo freight ({{ strtolower($breakdown['period_label']) }})</p>
     </div>
-    <div class="stat-card" style="background-color: #50FC2E">
+    <div class="stat-card tone-green">
         <div class="stat-top">
             <p class="stat-label">Passengers revenue</p>
             @include('partials.icon', ['name' => 'users'])
         </div>
-        <p class="stat-number">₱{{ number_format($passengerRevenue) }}</p>
-        <p class="stat-note"><strong>{{ $totalPassengers }} total passengers</strong> · ₱150 / seat</p>
+        <p class="stat-number">₱{{ number_format($breakdown['passenger_revenue']) }}</p>
+        <p class="stat-note"><strong>{{ $breakdown['total_passengers'] }} total passengers</strong> · ₱150 / seat</p>
     </div>
-    <div class="stat-card" style="background-color: #60ADFF">
+    <div class="stat-card tone-blue">
         <div class="stat-top">
             <p class="stat-label">Total cargo freight</p>
             @include('partials.icon', ['name' => 'box'])
         </div>
-        <p class="stat-number">₱{{ number_format($cargoRevenue) }}</p>
-        <p class="stat-note"><strong>{{ $totalCargoItems }} / {{ $totalCargoCapacity }} items total capacity</strong></p>
+        <p class="stat-number">₱{{ number_format($breakdown['cargo_revenue']) }}</p>
+        <p class="stat-note"><strong>{{ $breakdown['total_cargo_items'] }} / {{ $breakdown['total_cargo_capacity'] }} items capacity</strong></p>
     </div>
 </div>
 
@@ -66,13 +58,15 @@
     <div class="box-head">
         <div>
             <h2>Trips &amp; route revenue</h2>
-            <p class="subtitle">Scheduled crossings, passenger occupancy, cargo volume, and gross revenue per trip.</p>
+            <p class="subtitle">Scheduled crossings, passenger occupancy, cargo volume, and gross revenue per trip ({{ $breakdown['range_label'] }}).</p>
         </div>
-        <select class="input-select small-select" aria-label="Filter period">
-            <option>Today · {{ $vesselName }}</option>
-            <option>This week · {{ $vesselName }}</option>
-            <option>This month · {{ $vesselName }}</option>
-        </select>
+        <form method="GET" action="{{ route('operator.module', 'reports') }}">
+            <select name="period" class="input-select small-select" aria-label="Filter period" onchange="this.form.submit()">
+                <option value="daily" @selected($period === 'daily')>Today · {{ $vesselName }}</option>
+                <option value="weekly" @selected($period === 'weekly')>This week · {{ $vesselName }}</option>
+                <option value="monthly" @selected($period === 'monthly')>This month · {{ $vesselName }}</option>
+            </select>
+        </form>
     </div>
 
     <div class="table-wrap">
@@ -81,40 +75,40 @@
                 <tr>
                     <th>Departure</th>
                     <th>Route</th>
-                    <th>Passengers (Reserved / Cap)</th>
+                    <th>Passengers</th>
                     <th>Passenger revenue</th>
-                    <th>Cargo items / Cap</th>
+                    <th>Cargo items</th>
                     <th>Cargo freight</th>
                     <th>Trip gross</th>
                     <th>Status</th>
                 </tr>
             </thead>
             <tbody>
-                @forelse($tripRows as $t)
+                @forelse($breakdown['trip_rows'] as $t)
                     <tr>
-                        <td><strong>{{ $t['departure'] }}</strong></td>
+                        <td class="nowrap"><strong>{{ $t['departure'] }}</strong></td>
                         <td><strong>{{ $t['route'] }}</strong></td>
-                        <td>{{ $t['passengers'] }} / {{ $t['capacity'] }}</td>
-                        <td>₱{{ number_format($t['passenger_revenue']) }}</td>
-                        <td>{{ $t['cargo_items'] }} / 20</td>
-                        <td>₱{{ number_format($t['cargo_revenue']) }}</td>
-                        <td><strong>₱{{ number_format($t['gross_revenue']) }}</strong></td>
+                        <td class="nowrap">{{ $t['passengers'] }} / {{ $t['capacity'] }}</td>
+                        <td class="nowrap">₱{{ number_format($t['passenger_revenue']) }}</td>
+                        <td class="nowrap">{{ $t['cargo_items'] }} / 20</td>
+                        <td class="nowrap">₱{{ number_format($t['cargo_revenue']) }}</td>
+                        <td class="nowrap"><strong>₱{{ number_format($t['gross_revenue']) }}</strong></td>
                         <td><span class="badge {{ \App\Http\Controllers\Controller::badge($t['status']) }}">{{ $t['status'] }}</span></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No trips recorded yet.</td>
+                        <td colspan="8" class="muted">No trips recorded for this period.</td>
                     </tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="2">TOTAL ({{ count($tripRows) }} TRIPS)</td>
-                    <td>{{ $totalPassengers }} / {{ $totalSeatCap }} seats</td>
-                    <td>₱{{ number_format($passengerRevenue) }}</td>
-                    <td>{{ $totalCargoItems }} / {{ $totalCargoCapacity }} items</td>
-                    <td>₱{{ number_format($cargoRevenue) }}</td>
-                    <td>₱{{ number_format($grossRevenue) }}</td>
+                    <td colspan="2">TOTAL ({{ count($breakdown['trip_rows']) }} TRIPS)</td>
+                    <td class="nowrap">{{ $breakdown['total_passengers'] }} / {{ $breakdown['total_seat_capacity'] }} seats</td>
+                    <td class="nowrap">₱{{ number_format($breakdown['passenger_revenue']) }}</td>
+                    <td class="nowrap">{{ $breakdown['total_cargo_items'] }} / {{ $breakdown['total_cargo_capacity'] }} items</td>
+                    <td class="nowrap">₱{{ number_format($breakdown['cargo_revenue']) }}</td>
+                    <td class="nowrap">₱{{ number_format($breakdown['gross_revenue']) }}</td>
                     <td></td>
                 </tr>
             </tfoot>
@@ -127,7 +121,7 @@
     <div class="box-head">
         <div>
             <h2>Transactions list</h2>
-            <p class="subtitle">Recorded passenger seat bookings and cargo freight collections for {{ $vesselName }}.</p>
+            <p class="subtitle">Recorded passenger seat bookings and cargo freight collections for {{ $vesselName }} ({{ $breakdown['range_label'] }}).</p>
         </div>
     </div>
 
@@ -141,11 +135,11 @@
             <option value="Reserved">Reserved</option>
             <option value="Delivered">Delivered</option>
         </select>
-        <a href="{{ route('operator.reports.export') }}" class="input-select export-link">Export transactions</a>
+        <a href="{{ route('operator.reports.export', ['period' => $period]) }}" class="input-select export-link">Export CSV</a>
     </div>
 
     <div class="table-wrap">
-        <table class="data" id="filterTable">
+        <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
                     <th>Ref ID</th>
@@ -160,48 +154,45 @@
             <tbody>
                 @foreach($manifests as $m)
                     <tr>
-                        <td><strong>{{ $m['ref'] }}</strong></td>
-                        <td><span class="badge blue">Passenger Seat</span></td>
-                        <td>
+                        <td class="nowrap"><strong>{{ $m['ref'] }}</strong></td>
+                        <td class="nowrap"><span class="badge blue">Passenger Seat</span></td>
+                        <td class="manifest-party-cell">
                             <strong>{{ $m['name'] }}</strong>
-                            <br>
                             <small class="muted">{{ $m['contact'] }}</small>
                         </td>
-                        <td>{{ $m['route'] }}</td>
-                        <td>{{ $m['passengers'] }} pax · {{ $m['cargo_desc'] ?? 'No cargo' }}</td>
-                        <td><strong>₱{{ $m['total'] }}</strong></td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($m['status']) }}">{{ $m['status'] }}</span></td>
+                        <td class="manifest-route-cell">{{ $m['route'] }}</td>
+                        <td class="manifest-cargo-cell">
+                            <small class="muted" style="display: block; margin-bottom: 4px;">{{ $m['passengers'] }} {{ (int) $m['passengers'] === 1 ? 'passenger' : 'passengers' }}</small>
+                            @include('partials.cargo-chips', ['raw' => ($m['cargo_desc'] ?? '') === 'No cargo' ? '' : ($m['cargo_desc'] ?? ''), 'qty' => 0])
+                        </td>
+                        <td class="nowrap"><strong>₱{{ number_format((float) $m['total']) }}</strong></td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($m['status']) }}">{{ $m['status'] }}</span></td>
                     </tr>
                 @endforeach
                 @foreach($cargos as $c)
                     <tr>
-                        <td><strong>{{ $c['ref'] }}</strong></td>
-                        <td><span class="badge amber">Cargo Freight</span></td>
-                        <td>
-                            <strong>{{ $c['sender'] }}</strong> → {{ $c['receiver'] }}
-                            <br>
+                        <td class="nowrap"><strong>{{ $c['ref'] }}</strong></td>
+                        <td class="nowrap"><span class="badge amber">Cargo Freight</span></td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $c['sender'] }} → {{ $c['receiver'] }}</strong>
                             <small class="muted">{{ $c['sender_contact'] }}</small>
                         </td>
-                        <td>{{ $c['route'] }}</td>
-                        <td>{{ $c['qty'] }} items ({{ $c['items'] }})</td>
-                        <td><strong>₱{{ $c['fee'] ?? ($c['qty'] * 25) }}</strong></td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($c['status']) }}">{{ $c['status'] }}</span></td>
+                        <td class="manifest-route-cell">{{ $c['route'] }}</td>
+                        <td class="manifest-cargo-cell">
+                            <small class="muted" style="display: block; margin-bottom: 4px;">{{ $c['qty'] }} {{ (int) $c['qty'] === 1 ? 'item' : 'items' }}</small>
+                            @include('partials.cargo-chips', ['raw' => $c['items'] ?? '', 'qty' => $c['qty'] ?? 0])
+                        </td>
+                        <td class="nowrap"><strong>₱{{ number_format((float) ($c['fee'] ?? ($c['qty'] * 25))) }}</strong></td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($c['status']) }}">{{ $c['status'] }}</span></td>
                     </tr>
                 @endforeach
+                @if(empty($manifests) && empty($cargos))
+                    <tr>
+                        <td colspan="7" class="muted">No transactions recorded for this period.</td>
+                    </tr>
+                @endif
             </tbody>
         </table>
-    </div>
-</section>
-
-<section class="box cream">
-    <h2>Trip completion &amp; capacity utilization today</h2>
-    <p class="subtitle">{{ $completedTripsCount }} completed of {{ count($tripRows) }} scheduled crossings · {{ $totalPassengers }} passengers &amp; {{ $totalCargoItems }} cargo items recorded</p>
-    <div class="progress">
-        <span style="width: {{ $utilPct }}%"></span>
-    </div>
-    <div class="progress-text">
-        <strong>{{ $utilPct }}% seat capacity utilized</strong>
-        <span>₱{{ number_format($grossRevenue) }} total gross revenue · Live database summary</span>
     </div>
 </section>
 @endsection

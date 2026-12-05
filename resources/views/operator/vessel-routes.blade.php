@@ -4,18 +4,6 @@
 @section('crumb', 'My Vessel & Routes')
 
 @section('content')
-@php
-    $user = session('user', []);
-    $vesselName = $user['lantsa'] ?? 'Assigned Vessel';
-    $businessName = $user['business'] ?? 'Operator Business';
-    $routes = \App\Http\Controllers\Controller::operatorRoutes();
-    $routeRequests = array_values(array_filter(
-        \App\Http\Controllers\Controller::routeRequests(),
-        fn ($r) => ($r['lantsa'] ?? '') === $vesselName || ($r['business'] ?? '') === $businessName
-    ));
-    $places = \App\Http\Controllers\Controller::places();
-@endphp
-
 <datalist id="surseaPlacesList">
     @foreach($places as $place)
         <option value="{{ $place }}"></option>
@@ -213,18 +201,14 @@
             </thead>
             <tbody>
                 @forelse($routes as $route)
-                    @php
-                        $fareDisplay = is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'];
-                        $cargoFeeDisplay = is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'];
-                    @endphp
                     <tr>
                         <td><strong>{{ $route['route'] }}</strong></td>
                         <td>{{ $route['port'] }}</td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($route['type'] ?? 'Passenger & Cargo') }}">{{ $route['type'] ?? 'Passenger & Cargo' }}</span></td>
-                        <td><strong>{{ $fareDisplay }}</strong></td>
-                        <td>{{ $cargoFeeDisplay }}</td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($route['status']) }}">{{ $route['status'] }}</span></td>
-                        <td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($route['type'] ?? 'Passenger & Cargo') }}">{{ $route['type'] ?? 'Passenger & Cargo' }}</span></td>
+                        <td class="nowrap"><strong>{{ is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'] }}</strong></td>
+                        <td class="nowrap">{{ is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'] }}</td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($route['status']) }}">{{ $route['status'] }}</span></td>
+                        <td class="nowrap">
                             <div class="action-group">
                                 <a href="{{ route('operator.module', 'trip-schedule') }}" class="btn btn-outline btn-sm">Schedule</a>
                                 <button
@@ -234,8 +218,8 @@
                                     data-id="{{ $route['id'] }}"
                                     data-route="{{ $route['route'] }}"
                                     data-port="{{ $route['port'] }}"
-                                    data-fare="{{ $fareDisplay }}"
-                                    data-cargo-fee="{{ $cargoFeeDisplay }}"
+                                    data-fare="{{ is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'] }}"
+                                    data-cargo-fee="{{ is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'] }}"
                                     data-type="{{ $route['type'] ?? 'Passenger & Cargo' }}"
                                     data-status="{{ $route['status'] }}"
                                 >Edit</button>
@@ -283,22 +267,18 @@
             </thead>
             <tbody>
                 @forelse($routeRequests as $req)
-                    @php
-                        $reqFare = is_numeric($req['fare']) ? '₱'.$req['fare'] : $req['fare'];
-                        $reqCargo = is_numeric($req['cargo_fee']) ? '₱'.$req['cargo_fee'].' / item' : $req['cargo_fee'];
-                    @endphp
                     <tr>
-                        <td><strong>{{ $req['id'] }}</strong></td>
+                        <td class="nowrap"><strong>{{ $req['id'] }}</strong></td>
                         <td><strong>{{ $req['route'] }}</strong></td>
                         <td>{{ $req['port'] }}</td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span></td>
-                        <td>{{ $reqFare }} · {{ $reqCargo }}</td>
-                        <td>{{ $req['submitted'] ?? $req['requested_at'] ?? 'Today' }}</td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span></td>
+                        <td class="nowrap">{{ is_numeric($req['fare']) ? '₱'.$req['fare'] : $req['fare'] }} · {{ is_numeric($req['cargo_fee']) ? '₱'.$req['cargo_fee'].' / item' : $req['cargo_fee'] }}</td>
+                        <td class="nowrap">{{ $req['submitted'] ?? $req['requested_at'] ?? 'Today' }}</td>
+                        <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="muted">No route requests submitted yet.</td>
+                        <td colspan="7" class="muted">No pending route requests. Approved routes are automatically moved to your approved routes table above.</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -114,14 +114,19 @@
                 <input type="text" id="departure" name="departure" placeholder="e.g. 02:30 PM" value="{{ old('departure', '02:30 PM') }}" required>
             </div>
             <div class="form-field">
-                <label for="status">Initial trip status</label>
-                <select id="status" name="status" class="input-select" style="width: 100%;" required>
-                    <option value="Scheduled" @selected(old('status', 'Scheduled') === 'Scheduled')>Scheduled</option>
-                    <option value="Boarding" @selected(old('status') === 'Boarding')>Boarding</option>
-                    <option value="On Going" @selected(old('status') === 'On Going')>On Going</option>
-                    <option value="Cargo Only" @selected(old('status') === 'Cargo Only')>Cargo Only</option>
-                </select>
+                <label for="arrival">Arrival time</label>
+                <input type="text" id="arrival" name="arrival" placeholder="e.g. 04:00 PM" value="{{ old('arrival', '04:00 PM') }}" required>
             </div>
+        </div>
+
+        <div class="form-field">
+            <label for="status">Initial trip status</label>
+            <select id="status" name="status" class="input-select" style="width: 100%;" required>
+                <option value="Scheduled" @selected(old('status', 'Scheduled') === 'Scheduled')>Scheduled</option>
+                <option value="Boarding" @selected(old('status') === 'Boarding')>Boarding</option>
+                <option value="On Going" @selected(old('status') === 'On Going')>On Going</option>
+                <option value="Cargo Only" @selected(old('status') === 'Cargo Only')>Cargo Only</option>
+            </select>
         </div>
 
         <button type="submit" class="btn btn-blue" @disabled(count($activeLantsas) === 0)>Save trip schedule</button>
@@ -173,10 +178,10 @@
             <tbody>
                 @forelse($trips as $trip)
                     <tr>
-                        <td>
+                        <td class="nowrap">
                             <strong>{{ $trip['departure'] }}</strong>
                             <br>
-                            <small class="muted">{{ $trip['date'] }}</small>
+                            <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }} · {{ $trip['date'] }}</small>
                         </td>
                         <td>
                             <strong>{{ $trip['route'] }}</strong>
@@ -200,15 +205,25 @@
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($trip['status']) }}">{{ $trip['status'] }}</span>
                         </td>
                         <td>
-                            <form method="POST" action="{{ route('admin.trips.status', $trip['id']) }}" class="inline-action-form">
-                                @csrf
-                                <select name="status" class="input-select compact-select" aria-label="Change trip status" onchange="this.form.submit()">
-                                    @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Scheduled', 'Boarding', 'On Going', 'Completed', 'Cancelled', 'Not Available'] as $st)
-                                        <option value="{{ $st }}" @selected($trip['status'] === $st)>{{ $st }}</option>
-                                    @endforeach
-                                </select>
-                                <a href="{{ route('admin.module', 'passenger-manifest') }}?search={{ urlencode($trip['lantsa']) }}" class="btn btn-outline btn-sm">Manifest</a>
-                            </form>
+                            <div class="action-group">
+                                <form method="POST" action="{{ route('admin.trips.status', $trip['id']) }}" class="inline-action-form">
+                                    @csrf
+                                    <select name="status" class="input-select compact-select" aria-label="Change trip status" onchange="this.form.submit()">
+                                        @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Scheduled', 'Boarding', 'On Going', 'Completed', 'Cancelled', 'Not Available'] as $st)
+                                            <option value="{{ $st }}" @selected($trip['status'] === $st)>{{ $st }}</option>
+                                        @endforeach
+                                    </select>
+                                </form>
+                                <div class="dropdown">
+                                    <button type="button" class="btn btn-outline btn-sm" data-dropdown-btn="adminTripOrg-{{ $trip['id'] }}">
+                                        Organize ▾
+                                    </button>
+                                    <div class="dropdown-menu trip-org-menu" id="adminTripOrg-{{ $trip['id'] }}">
+                                        <a href="{{ route('admin.module', ['module' => 'passenger-manifest', 'trip' => $trip['id']]) }}" class="menu-item">Passenger Manifest</a>
+                                        <a href="{{ route('admin.module', ['module' => 'cargo', 'trip' => $trip['id']]) }}" class="menu-item">Cargo Deliveries</a>
+                                    </div>
+                                </div>
+                            </div>
                         </td>
                     </tr>
                 @empty
@@ -221,21 +236,6 @@
     </div>
 
     <p class="table-note">Showing {{ count($trips) }} trips</p>
-</section>
-
-@php
-    $pct = count($trips) > 0 ? round(($completedCount / count($trips)) * 100, 1) : 0;
-@endphp
-<section class="box cream">
-    <h2>Trip completion &amp; seat capacity monitoring</h2>
-    <p class="subtitle">{{ $completedCount }} completed of {{ count($trips) }} scheduled crossings · Seat availability updates automatically as passengers reserve online</p>
-    <div class="progress">
-        <span style="width: {{ $pct }}%"></span>
-    </div>
-    <div class="progress-text">
-        <strong>{{ $pct }}% completed</strong>
-        <span>{{ max(0, count($trips) - $completedCount) }} trips remaining · Coast Guard monitored</span>
-    </div>
 </section>
 @endsection
 

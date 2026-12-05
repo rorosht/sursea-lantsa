@@ -61,28 +61,32 @@
     <form method="POST" action="{{ route('operator.trips.store') }}">
         @csrf
         <input type="hidden" name="_form" value="op_add_trip">
+        <div class="form-field">
+            <label for="route">Approved route</label>
+            <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($approvedRoutes) === 0)>
+                @forelse($approvedRoutes as $approvedRoute)
+                    @php $routeVal = $approvedRoute['route'].'|'.$approvedRoute['port']; @endphp
+                    <option value="{{ $routeVal }}" @selected(old('route') === $routeVal)>
+                        {{ $approvedRoute['route'] }} ({{ $approvedRoute['port'] }})
+                    </option>
+                @empty
+                    <option value="">No approved routes yet — request a route in My Vessel &amp; Routes first</option>
+                @endforelse
+            </select>
+            @if(count($approvedRoutes) === 0)
+                <small class="muted" style="display: block; margin-top: 6px;">
+                    Need a route? <a href="{{ route('operator.module', 'vessel-routes') }}">Request route approval in My Vessel &amp; Routes</a>.
+                </small>
+            @endif
+        </div>
         <div class="form-two">
             <div class="form-field">
-                <label for="route">Approved route</label>
-                <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($approvedRoutes) === 0)>
-                    @forelse($approvedRoutes as $approvedRoute)
-                        @php $routeVal = $approvedRoute['route'].'|'.$approvedRoute['port']; @endphp
-                        <option value="{{ $routeVal }}" @selected(old('route') === $routeVal)>
-                            {{ $approvedRoute['route'] }} ({{ $approvedRoute['port'] }})
-                        </option>
-                    @empty
-                        <option value="">No approved routes yet — request a route in My Vessel &amp; Routes first</option>
-                    @endforelse
-                </select>
-                @if(count($approvedRoutes) === 0)
-                    <small class="muted" style="display: block; margin-top: 6px;">
-                        Need a route? <a href="{{ route('operator.module', 'vessel-routes') }}">Request route approval in My Vessel &amp; Routes</a>.
-                    </small>
-                @endif
+                <label for="departure">Departure time</label>
+                <input type="text" id="departure" name="departure" placeholder="e.g. 04:30 PM" value="{{ old('_form') === 'op_add_trip' ? old('departure', '04:30 PM') : '04:30 PM' }}" required>
             </div>
             <div class="form-field">
-                <label for="departure">Departure time</label>
-                <input type="text" id="departure" name="departure" value="{{ old('_form') === 'op_add_trip' ? old('departure', '04:30 PM') : '04:30 PM' }}" required>
+                <label for="arrival">Arrival time</label>
+                <input type="text" id="arrival" name="arrival" placeholder="e.g. 06:00 PM" value="{{ old('_form') === 'op_add_trip' ? old('arrival', '06:00 PM') : '06:00 PM' }}" required>
             </div>
         </div>
         <div class="form-two">
@@ -92,7 +96,7 @@
             </div>
             <div class="form-field">
                 <label for="status">Trip status</label>
-                    <select id="status" name="status" class="input-select" style="width: 100%;" required>
+                <select id="status" name="status" class="input-select" style="width: 100%;" required>
                     @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Boarding', 'On Going', 'Scheduled', 'Completed', 'Cancelled', 'Not Available'] as $st)
                         <option value="{{ $st }}" @selected((old('_form') === 'op_add_trip' ? old('status', 'Available') : 'Available') === $st)>{{ $st }}</option>
                     @endforeach
@@ -108,7 +112,7 @@
     <div class="box-head">
         <div>
             <h2>Edit trip schedule</h2>
-            <p class="subtitle">Update departure time, route, seat capacity, or status for this crossing.</p>
+            <p class="subtitle">Update route, departure &amp; arrival time, seat capacity, or status for this crossing.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" data-toggle-box="opEditTripBox">Close</button>
     </div>
@@ -120,7 +124,13 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_trip_route">Route</label>
-                <input type="text" id="edit_trip_route" name="route" value="{{ old('_form') === 'op_edit_trip' ? old('route') : '' }}" required>
+                <select id="edit_trip_route" name="route" class="input-select" style="width: 100%;" required>
+                    @foreach($approvedRoutes as $approvedRoute)
+                        <option value="{{ $approvedRoute['route'] }}" data-port="{{ $approvedRoute['port'] }}" @selected(old('_form') === 'op_edit_trip' && old('route') === $approvedRoute['route'])>
+                            {{ $approvedRoute['route'] }} ({{ $approvedRoute['port'] }})
+                        </option>
+                    @endforeach
+                </select>
             </div>
             <div class="form-field">
                 <label for="edit_trip_port">Port / pier</label>
@@ -130,26 +140,30 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_trip_departure">Departure time</label>
-                <input type="text" id="edit_trip_departure" name="departure" value="{{ old('_form') === 'op_edit_trip' ? old('departure') : '' }}" required>
+                <input type="text" id="edit_trip_departure" name="departure" placeholder="e.g. 03:00 PM" value="{{ old('_form') === 'op_edit_trip' ? old('departure') : '' }}" required>
             </div>
             <div class="form-field">
-                <label for="edit_trip_capacity">Seat capacity</label>
-                <input type="number" id="edit_trip_capacity" name="capacity" min="0" max="200" value="{{ old('_form') === 'op_edit_trip' ? old('capacity') : '' }}" required>
+                <label for="edit_trip_arrival">Arrival time</label>
+                <input type="text" id="edit_trip_arrival" name="arrival" placeholder="e.g. 04:30 PM" value="{{ old('_form') === 'op_edit_trip' ? old('arrival') : '' }}" required>
             </div>
         </div>
         <div class="form-two">
             <div class="form-field">
+                <label for="edit_trip_capacity">Seat capacity</label>
+                <input type="number" id="edit_trip_capacity" name="capacity" min="0" max="200" value="{{ old('_form') === 'op_edit_trip' ? old('capacity') : '' }}" required>
+            </div>
+            <div class="form-field">
                 <label for="edit_trip_reserved">Reserved seats</label>
                 <input type="number" id="edit_trip_reserved" name="reserved" min="0" max="200" value="{{ old('_form') === 'op_edit_trip' ? old('reserved') : '' }}" required>
             </div>
-            <div class="form-field">
-                <label for="edit_trip_status">Trip status</label>
-                <select id="edit_trip_status" name="status" class="input-select" style="width: 100%;" required>
-                    @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Boarding', 'On Going', 'Scheduled', 'Completed', 'Cancelled', 'Not Available'] as $st)
-                        <option value="{{ $st }}" @selected(old('_form') === 'op_edit_trip' && old('status') === $st)>{{ $st }}</option>
-                    @endforeach
-                </select>
-            </div>
+        </div>
+        <div class="form-field">
+            <label for="edit_trip_status">Trip status</label>
+            <select id="edit_trip_status" name="status" class="input-select" style="width: 100%;" required>
+                @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Boarding', 'On Going', 'Scheduled', 'Completed', 'Cancelled', 'Not Available'] as $st)
+                    <option value="{{ $st }}" @selected(old('_form') === 'op_edit_trip' && old('status') === $st)>{{ $st }}</option>
+                @endforeach
+            </select>
         </div>
         <button type="submit" class="btn btn-blue">Update trip</button>
     </form>
@@ -180,7 +194,7 @@
         <table class="data" id="filterTable">
             <thead>
                 <tr>
-                    <th>Departure</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Route</th>
                     <th>Seats reserved</th>
                     <th>Seats left</th>
@@ -191,17 +205,21 @@
             <tbody>
                 @forelse($trips as $trip)
                     <tr>
-                        <td><strong>{{ $trip['departure'] }}</strong></td>
+                        <td class="nowrap">
+                            <strong>{{ $trip['departure'] }}</strong>
+                            <br>
+                            <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }}</small>
+                        </td>
                         <td>
                             <strong>{{ $trip['route'] }}</strong>
                             <br>
                             <small class="muted">{{ $trip['port'] }}</small>
                         </td>
-                        <td>{{ $trip['reserved'] }} / {{ $trip['capacity'] }}</td>
-                        <td class="{{ in_array($trip['seats_left'], ['Full', '2 left', 'Not Available']) ? 'warn-text' : '' }}">
+                        <td class="nowrap">{{ $trip['reserved'] }} / {{ $trip['capacity'] }}</td>
+                        <td class="nowrap {{ in_array($trip['seats_left'], ['Full', '2 left', 'Not Available']) ? 'warn-text' : '' }}">
                             <strong>{{ $trip['seats_left'] }}</strong>
                         </td>
-                        <td>
+                        <td class="nowrap">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($trip['op_status']) }}">{{ $trip['op_status'] }}</span>
                         </td>
                         <td>
@@ -223,6 +241,7 @@
                                     data-route="{{ $trip['route'] }}"
                                     data-port="{{ $trip['port'] }}"
                                     data-departure="{{ $trip['departure'] }}"
+                                    data-arrival="{{ $trip['arrival'] ?? '' }}"
                                     data-capacity="{{ $trip['capacity'] }}"
                                     data-reserved="{{ $trip['reserved'] }}"
                                     data-status="{{ $trip['op_status'] }}"
@@ -248,4 +267,88 @@
 
     <p class="table-note">Showing {{ count($trips) }} trips</p>
 </section>
+
+{{-- Lantsa Seat Layout & Numbering --}}
+@if($activeSeatMap)
+<section class="box" id="seatLayoutBox">
+    <div class="box-head">
+        <div>
+            <h2>Lantsa seat layout &amp; numbering</h2>
+            <p class="subtitle">Adjust left and right side rows/columns for {{ $vesselName }} and view live seat assignments for each crossing.</p>
+        </div>
+        <form method="GET" action="{{ route('operator.module', 'trip-schedule') }}">
+            <select name="trip" class="input-select small-select" aria-label="Select trip for seat layout" onchange="this.form.submit()">
+                @foreach($trips as $t)
+                    <option value="{{ $t['id'] }}" @selected($activeSeatTrip === $t['id'])>{{ $t['id'] }} · {{ $t['route'] }} ({{ $t['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
+    </div>
+
+    <form method="POST" action="{{ route('operator.trips.seat-layout', $activeSeatMap['trip_code']) }}" class="seat-layout-form">
+        @csrf
+        <div class="seat-dim-grid">
+            <div class="form-field">
+                <label for="left_rows">Left side rows</label>
+                <input type="number" id="left_rows" name="left_rows" min="1" max="20" value="{{ $activeSeatMap['left_rows'] }}" required>
+            </div>
+            <div class="form-field">
+                <label for="left_cols">Left side columns</label>
+                <input type="number" id="left_cols" name="left_cols" min="1" max="10" value="{{ $activeSeatMap['left_cols'] }}" required>
+            </div>
+            <div class="form-field">
+                <label for="right_rows">Right side rows</label>
+                <input type="number" id="right_rows" name="right_rows" min="1" max="20" value="{{ $activeSeatMap['right_rows'] }}" required>
+            </div>
+            <div class="form-field">
+                <label for="right_cols">Right side columns</label>
+                <input type="number" id="right_cols" name="right_cols" min="1" max="10" value="{{ $activeSeatMap['right_cols'] }}" required>
+            </div>
+            <div class="form-field seat-dim-submit">
+                <button type="submit" class="btn btn-blue">Update seat layout</button>
+            </div>
+        </div>
+    </form>
+
+    <div class="seat-map-legend">
+        <span><i class="seat-dot available"></i> Available ({{ count($activeSeatMap['available']) }})</span>
+        <span><i class="seat-dot occupied"></i> Assigned ({{ count($activeSeatMap['occupied']) }})</span>
+        <span class="muted">Total layout capacity: <strong>{{ count($activeSeatMap['all']) }} seats</strong></span>
+    </div>
+
+    <div class="seat-map-hull">
+        <div class="seat-side">
+            <p class="seat-side-title">Left Side</p>
+            <div class="seat-grid" style="grid-template-columns: repeat({{ $activeSeatMap['left_cols'] }}, minmax(46px, 1fr));">
+                @foreach($activeSeatMap['left'] as $row)
+                    @foreach($row as $seatCode)
+                        @php $occ = $activeSeatMap['occupied'][$seatCode] ?? null; @endphp
+                        <div class="seat-cell {{ $occ ? 'is-occupied' : 'is-available' }}" title="{{ $occ ? $seatCode.' — '.$occ['name'].' ('.$occ['ref'].', '.$occ['status'].')' : $seatCode.' — Available' }}">
+                            <strong>{{ $seatCode }}</strong>
+                            @if($occ)<small>{{ \Illuminate\Support\Str::limit($occ['name'], 8, '') }}</small>@endif
+                        </div>
+                    @endforeach
+                @endforeach
+            </div>
+        </div>
+
+        <div class="seat-aisle" aria-hidden="true"><span>AISLE</span></div>
+
+        <div class="seat-side">
+            <p class="seat-side-title">Right Side   </p>
+            <div class="seat-grid" style="grid-template-columns: repeat({{ $activeSeatMap['right_cols'] }}, minmax(46px, 1fr));">
+                @foreach($activeSeatMap['right'] as $row)
+                    @foreach($row as $seatCode)
+                        @php $occ = $activeSeatMap['occupied'][$seatCode] ?? null; @endphp
+                        <div class="seat-cell {{ $occ ? 'is-occupied' : 'is-available' }}" title="{{ $occ ? $seatCode.' — '.$occ['name'].' ('.$occ['ref'].', '.$occ['status'].')' : $seatCode.' — Available' }}">
+                            <strong>{{ $seatCode }}</strong>
+                            @if($occ)<small>{{ \Illuminate\Support\Str::limit($occ['name'], 8, '') }}</small>@endif
+                        </div>
+                    @endforeach
+                @endforeach
+            </div>
+        </div>
+    </div>
+</section>
+@endif
 @endsection

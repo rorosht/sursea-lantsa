@@ -152,23 +152,23 @@
                     <tbody>
                         @forelse($transactions as $tx)
                             <tr>
-                                <td><strong>{{ $tx['ref'] }}</strong></td>
-                                <td>{{ $tx['category'] }}</td>
+                                <td class="nowrap"><strong>{{ $tx['ref'] }}</strong></td>
+                                <td class="nowrap">{{ $tx['category'] }}</td>
                                 <td>
-                                    <strong>{{ $tx['route'] }}</strong>
+                                    <strong>{{ \App\Services\TripLifecycleService::normalizeRouteLabel($tx['route']) }}</strong>
                                     <br>
                                     <small class="muted">{{ $tx['date'] }}</small>
                                 </td>
-                                <td>{{ $tx['lantsa'] }}</td>
+                                <td class="nowrap">{{ $tx['lantsa'] }}</td>
                                 <td>
                                     @if($tx['type'] === 'cargo')
                                         {{ $tx['qty'] }} items ({{ $tx['items'] }})
                                     @else
-                                        {{ $tx['passengers'] }} pax · {{ $tx['cargo_qty'] }} cargo
+                                        {{ $tx['passengers'] }} {{ (int) $tx['passengers'] === 1 ? 'passenger' : 'passengers' }} · {{ $tx['cargo_qty'] }} cargo
                                     @endif
                                 </td>
-                                <td><strong>₱{{ $tx['total'] }}</strong></td>
-                                <td>
+                                <td class="nowrap"><strong>₱{{ $tx['total'] }}</strong></td>
+                                <td class="nowrap">
                                     <span class="badge {{ \App\Http\Controllers\Controller::badge($tx['status']) }}">{{ $tx['status'] }}</span>
                                 </td>
                                 <td class="right">

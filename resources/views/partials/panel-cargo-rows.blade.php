@@ -23,7 +23,7 @@
             </div>
             <div class="form-field qty">
                 <label>Quantity</label>
-                <input type="number" name="cargo_qty[]" min="1" max="9999" value="{{ $row['qty'] }}" required>
+                <input type="number" name="cargo_qty[]" min="1" max="99" value="{{ $row['qty'] }}" required>
             </div>
             <button type="button" class="trash" data-remove-row aria-label="Remove cargo item">
                 @include('partials.icon', ['name' => 'trash'])

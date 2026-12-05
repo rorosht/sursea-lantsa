@@ -168,6 +168,14 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" placeholder="Search tracking ID, sender, receiver, item, or lantsa">
+        <form method="GET" action="{{ route('admin.module', 'cargo') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['lantsa'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Pending">Pending</option>
@@ -195,15 +203,6 @@
             </thead>
             <tbody>
                 @forelse($cargos as $cargo)
-                    @php
-                        $cargoItemLabels = [];
-                        foreach (explode(',', (string) ($cargo['items'] ?? '')) as $rawItem) {
-                            $trimmedItem = trim($rawItem);
-                            if ($trimmedItem !== '') {
-                                $cargoItemLabels[] = $trimmedItem;
-                            }
-                        }
-                    @endphp
                     <tr>
                         <td class="cargo-ref-cell"><strong>{{ $cargo['ref'] }}</strong></td>
                         <td class="cargo-party-cell">
@@ -215,15 +214,7 @@
                             <small class="muted">{{ $cargo['receiver_contact'] }}</small>
                         </td>
                         <td class="cargo-items-cell">
-                            @if(count($cargoItemLabels) > 0)
-                                <div class="cargo-items-list">
-                                    @foreach($cargoItemLabels as $itemLabel)
-                                        <span class="cargo-item-chip">{{ $itemLabel }}</span>
-                                    @endforeach
-                                </div>
-                            @else
-                                <strong>{{ $cargo['items'] }}</strong>
-                            @endif
+                            @include('partials.cargo-chips', ['raw' => $cargo['items'] ?? '', 'qty' => $cargo['qty'] ?? 0])
                             <small class="cargo-items-meta">{{ $cargo['route'] }} · ₱{{ $cargo['fee'] }}</small>
                         </td>
                         <td class="cargo-num-cell"><strong>{{ $cargo['qty'] }}</strong></td>
@@ -300,10 +291,6 @@
     <p class="table-note">Showing {{ count($cargos) }} {{ count($cargos) === 1 ? 'delivery' : 'deliveries' }}</p>
 </section>
 
-<section class="box cream">
-    <h2>Cargo weight &amp; vessel safety monitoring</h2>
-    <p class="subtitle big-text">Agricultural produce, market bags, and commercial boxes must be declared prior to departure so operators and port officers can keep each outrigger within safe load limits.</p>
-</section>
 
 @include('partials.panel-ticket-modal')
 @endsection

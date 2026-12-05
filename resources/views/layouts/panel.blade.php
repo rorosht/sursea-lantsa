@@ -1,12 +1,3 @@
-@php
-    // This one layout is used by BOTH the admin portal and the operator portal.
-    $user = session('user');
-    $isAdmin = ($user['role'] ?? '') === 'admin';
-    $menu = \App\Http\Controllers\Controller::menu($user['role']);
-    $homeUrl = url($isAdmin ? 'admin/dashboard' : 'operator/dashboard');
-    $notifs = $isAdmin ? \App\Http\Controllers\Controller::adminNotifications() : \App\Http\Controllers\Controller::operatorNotifications();
-    $unreadCount = count(array_filter($notifs, fn ($n) => $n['status'] === 'Unread'));
-@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>

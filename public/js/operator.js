@@ -23,7 +23,10 @@ document.querySelectorAll("[data-edit-op-route]").forEach(function (btn) {
         if (!box) return;
         document.getElementById("edit_route_id").value = btn.dataset.id || "";
         var rawRoute = btn.dataset.route || "";
-        var routeParts = rawRoute.split(/\s*(?:→|->|=>|–|—|\bto\b|-)\s*/i);
+        var routeParts = rawRoute.split(/\s*(?:→|->|=>|–|—)\s*|\s+\bto\b\s+/i);
+        if (routeParts.length < 2) {
+            routeParts = rawRoute.split(/\s+-\s+/);
+        }
         var originInput = document.getElementById("edit_route_origin");
         var destinationInput = document.getElementById("edit_route_destination");
         var legacyRouteInput = document.getElementById("edit_route_name");
@@ -42,14 +45,45 @@ document.querySelectorAll("[data-edit-op-route]").forEach(function (btn) {
     });
 });
 
+var editTripRouteSelect = document.getElementById("edit_trip_route");
+if (editTripRouteSelect) {
+    editTripRouteSelect.addEventListener("change", function () {
+        var opt = editTripRouteSelect.options[editTripRouteSelect.selectedIndex];
+        var portEl = document.getElementById("edit_trip_port");
+        if (opt && opt.dataset.port && portEl) {
+            portEl.value = opt.dataset.port;
+        }
+    });
+}
+
 document.querySelectorAll("[data-edit-op-trip]").forEach(function (btn) {
     btn.addEventListener("click", function () {
         var box = document.getElementById("opEditTripBox");
         if (!box) return;
         document.getElementById("edit_trip_id").value = btn.dataset.id || "";
-        document.getElementById("edit_trip_route").value = btn.dataset.route || "";
+        var routeVal = btn.dataset.route || "";
+        var routeEl = document.getElementById("edit_trip_route");
+        if (routeEl) {
+            if (routeEl.tagName === "SELECT" && routeVal !== "") {
+                var exists = Array.from(routeEl.options).some(function (o) {
+                    return o.value === routeVal;
+                });
+                if (!exists) {
+                    var fallbackOpt = document.createElement("option");
+                    fallbackOpt.value = routeVal;
+                    fallbackOpt.textContent = routeVal;
+                    fallbackOpt.dataset.port = btn.dataset.port || "";
+                    routeEl.appendChild(fallbackOpt);
+                }
+            }
+            routeEl.value = routeVal;
+        }
         document.getElementById("edit_trip_port").value = btn.dataset.port || "";
         document.getElementById("edit_trip_departure").value = btn.dataset.departure || "";
+        var arrivalEl = document.getElementById("edit_trip_arrival");
+        if (arrivalEl) {
+            arrivalEl.value = btn.dataset.arrival || "";
+        }
         document.getElementById("edit_trip_capacity").value = btn.dataset.capacity || "40";
         document.getElementById("edit_trip_reserved").value = btn.dataset.reserved || "0";
         document.getElementById("edit_trip_status").value = btn.dataset.status || "Available";

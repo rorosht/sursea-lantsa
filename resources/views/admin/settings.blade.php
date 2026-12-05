@@ -4,10 +4,6 @@
 @section('crumb', 'Settings')
 
 @section('content')
-@php
-    $managedAccounts = $managedAccounts ?? \App\Http\Controllers\Controller::managedAccounts();
-@endphp
-
 <div class="page-head">
     <div>
         <p class="eyebrow">ADMIN CONFIGURATION</p>
@@ -154,50 +150,70 @@
                     </div>
                     <div class="form-field">
                         <label for="acc_password">Temporary password</label>
-                        <input type="password" id="acc_password" name="password" value="password123" required>
+                        <input type="password" id="acc_password" name="password" placeholder="At least 6 characters" minlength="6" required>
                     </div>
                 </div>
                 <button type="submit" class="btn btn-blue btn-sm">Create account</button>
             </form>
         </div>
 
-        <div class="table-wrap">
-            <table class="data">
-                <thead>
-                    <tr>
-                        <th>Account ID</th>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Role</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($managedAccounts as $acc)
-                        <tr>
-                            <td><strong>{{ $acc['id'] }}</strong></td>
-                            <td><strong>{{ $acc['name'] }}</strong></td>
-                            <td>{{ $acc['email'] }}</td>
-                            <td><span class="badge blue">{{ $acc['role'] }}</span></td>
-                            <td><span class="badge {{ \App\Http\Controllers\Controller::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
-                            <td>
-                                @if(empty($acc['is_special_admin']) && (int) ($acc['db_id'] ?? 0) !== (int) (session('user.id') ?? 0))
-                                    <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">
-                                        @csrf
-                                        <button type="submit" class="btn btn-danger-outline btn-sm">
-                                            @include('partials.icon', ['name' => 'trash']) Delete
-                                        </button>
-                                    </form>
-                                @else
-                                    <span class="muted">{{ ! empty($acc['is_special_admin']) ? 'Primary Admin' : 'Current User' }}</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
+        @foreach([
+            ['title' => 'Operator accounts', 'subtitle' => 'Registered lantsa business accounts and portal access.', 'badge' => 'teal', 'items' => $operatorAccounts, 'empty' => 'No operator accounts found.'],
+            ['title' => 'Passenger accounts', 'subtitle' => 'Self-service commuter accounts for seat and cargo bookings.', 'badge' => 'blue', 'items' => $passengerAccounts, 'empty' => 'No passenger accounts found.'],
+            ['title' => 'Administrator accounts', 'subtitle' => 'Port authority and system administration accounts.', 'badge' => 'amber', 'items' => $adminAccounts, 'empty' => 'No administrator accounts found.'],
+        ] as $group)
+            <div class="account-group">
+                <div class="account-group-head">
+                    <div>
+                        <h3>{{ $group['title'] }}</h3>
+                        <p class="subtitle">{{ $group['subtitle'] }}</p>
+                    </div>
+                    <span class="badge {{ $group['badge'] }}">{{ count($group['items']) }} {{ count($group['items']) === 1 ? 'account' : 'accounts' }}</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="data">
+                        <thead>
+                            <tr>
+                                <th>Account ID</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($group['items'] as $acc)
+                                <tr>
+                                    <td class="nowrap"><strong>{{ $acc['id'] }}</strong></td>
+                                    <td><strong>{{ $acc['name'] }}</strong></td>
+                                    <td>{{ $acc['email'] }}</td>
+                                    <td><span class="badge {{ $group['badge'] }}">{{ $acc['role'] }}</span></td>
+                                    <td><span class="badge {{ \App\Http\Controllers\Controller::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
+                                    <td class="nowrap">
+                                        @if(empty($acc['is_special_admin']) && (int) ($acc['db_id'] ?? 0) !== (int) (session('user.id') ?? 0))
+                                            <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-danger-outline btn-sm">
+                                                    @include('partials.icon', ['name' => 'trash']) Delete
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="muted">{{ ! empty($acc['is_special_admin']) ? 'Primary Admin' : 'Current User' }}</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="muted">{{ $group['empty'] }}</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endforeach
     </section>
 </div>
 
@@ -250,9 +266,4 @@
         </section>
     </div>
 </div>
-
-<section class="box cream">
-    <h2>Keep access appropriate to each role</h2>
-    <p class="subtitle big-text">Administrators manage accounts, operator approvals, and route requests. Operators manage only their assigned vessel and crossings. Passengers can view and manage only their own reservations and tickets.</p>
-</section>
 @endsection

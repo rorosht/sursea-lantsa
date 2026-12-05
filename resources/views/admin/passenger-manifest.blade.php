@@ -179,6 +179,14 @@
 
     <div class="toolbar">
         <input type="text" id="tableSearch" class="input-search" value="{{ request('search') }}" placeholder="Search passenger, reference code, route, or lantsa">
+        <form method="GET" action="{{ route('admin.module', 'passenger-manifest') }}" class="inline-action-form">
+            <select name="trip" class="input-select" aria-label="Filter by trip schedule" onchange="this.form.submit()">
+                <option value="">All trip schedules</option>
+                @foreach($tripSchedules ?? [] as $ts)
+                    <option value="{{ $ts['id'] }}" @selected(($selectedTrip ?? '') === $ts['id'])>{{ $ts['id'] }} · {{ $ts['lantsa'] }} · {{ $ts['route'] }} ({{ $ts['departure'] }})</option>
+                @endforeach
+            </select>
+        </form>
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
             <option value="Checked in">Checked in</option>
@@ -206,20 +214,6 @@
             </thead>
             <tbody>
                 @forelse($manifests as $row)
-                    @php
-                        $paxCargoLabels = [];
-                        if (($row['cargo_qty'] ?? 0) > 0) {
-                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
-                                $trimmedCargoLabel = trim($rawCargoLabel);
-                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
-                                    $paxCargoLabels[] = $trimmedCargoLabel;
-                                }
-                            }
-                            if (empty($paxCargoLabels)) {
-                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
-                            }
-                        }
-                    @endphp
                     <tr>
                         <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
                         <td class="manifest-party-cell">
@@ -237,15 +231,7 @@
                             <br><small class="muted">₱{{ $row['total'] }}</small>
                         </td>
                         <td class="manifest-cargo-cell">
-                            @if(count($paxCargoLabels) > 0)
-                                <div class="cargo-items-list">
-                                    @foreach($paxCargoLabels as $cargoLabel)
-                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
-                                    @endforeach
-                                </div>
-                            @else
-                                <span class="muted">None</span>
-                            @endif
+                            @include('partials.cargo-chips', ['raw' => $row['cargo_desc'] ?? '', 'qty' => $row['cargo_qty'] ?? 0])
                         </td>
                         <td class="manifest-status-cell">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
@@ -300,11 +286,6 @@
     </div>
 
     <p class="table-note">Showing {{ count($manifests) }} records</p>
-</section>
-
-<section class="box cream">
-    <h2>Port boarding &amp; Coast Guard manifest compliance</h2>
-    <p class="subtitle big-text">All passengers must present a valid reservation reference code or digital QR ticket at Surigao Port check-in before boarding. Waitlisted passengers are automatically notified when a seat becomes available.</p>
 </section>
 
 @include('partials.panel-ticket-modal')

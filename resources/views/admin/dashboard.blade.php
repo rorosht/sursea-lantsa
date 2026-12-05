@@ -26,17 +26,17 @@
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Active Operators</p>@include('partials.icon', ['name' => 'users'])</div>
-        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::operatorRecords(), fn ($o) => $o['status'] === 'Active')) }}</p>
+        <p class="stat-number">{{ $activeOperatorsCount }}</p>
         <p class="stat-note">Approved businesses</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Active Lantsas</p>@include('partials.icon', ['name' => 'ship'])</div>
-        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::lantsaRecords(), fn ($v) => ($v['status'] ?? '') === 'Active')) }}</p>
+        <p class="stat-number">{{ $activeLantsasCount }}</p>
         <p class="stat-note">Registered vessels</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Trips Today</p>@include('partials.icon', ['name' => 'calendar'])</div>
-        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::tripScheduleRecords()) }}</p>
+        <p class="stat-number">{{ $tripsTodayCount }}</p>
         <p class="stat-note">Across all operators</p>
     </div>
 </div>
@@ -48,7 +48,7 @@
             <h2>Operator approvals</h2>
             <p class="subtitle">Review new businesses before they go live.</p>
         </div>
-        <a href="{{ route('admin.approvals') }}" class="link-arrow">View all {{ $pending }} @include('partials.icon', ['name' => 'arrow-right'])</a>
+        <a href="{{ route('admin.approvals') }}" class="link-arrow">View all ({{ $totalApplications }}) @include('partials.icon', ['name' => 'arrow-right'])</a>
     </div>
 
     @include('admin.approval-table', ['applications' => $applications])

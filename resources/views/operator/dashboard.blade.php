@@ -114,7 +114,7 @@
             @forelse(array_slice(\App\Http\Controllers\Controller::waitlistRecords($user['lantsa'] ?? null), 0, 3) as $wl)
                 <div class="lantsa-item">
                     <div>
-                        <strong>#{{ $wl['position'] }} · {{ $wl['name'] }} ({{ $wl['passengers'] }} pax)</strong>
+                        <strong>#{{ $wl['position'] }} · {{ $wl['name'] }} ({{ $wl['passengers'] }} {{ (int) $wl['passengers'] === 1 ? 'passenger' : 'passengers' }})</strong>
                         <small>{{ $wl['route'] }} · Ref {{ $wl['ref'] }}</small>
                     </div>
                     <span class="badge {{ \App\Http\Controllers\Controller::badge($wl['status']) }}">{{ $wl['status'] }}</span>

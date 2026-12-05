@@ -7,6 +7,7 @@ use App\Models\Manifest;
 use App\Models\PassengerTransaction;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\CargoItemParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -346,7 +347,11 @@ class PassengerController extends Controller
     {
         $targetType = $request->input('target', 'reservation');
         if ($targetType === 'waitlist') {
-            $this->cancelActiveWaitlistForCurrentUser();
+            $errorMessage = $this->cancelActiveWaitlistForCurrentUser();
+            if ($errorMessage !== null) {
+                return redirect()->route('waiting-list')
+                    ->withErrors(['waitlist' => $errorMessage]);
+            }
 
             return redirect()->route('waiting-list')
                 ->with('status', 'Your waiting list entry has been removed.');
@@ -643,18 +648,16 @@ class PassengerController extends Controller
             'cargo_qty.*' => 'nullable|integer|min:1|max:99',
         ], self::phPhoneMessages(['sender_contact', 'receiver_contact']));
 
-        $cargoItemList = $this->parseCargoItems($formData);
+        $parsedCargo = CargoItemParser::parse($formData, false);
+        if ($parsedCargo['error'] !== null) {
+            $errorMessage = $parsedCargo['error'] === 'Combined cargo description exceeds the 255-character limit.'
+                ? 'Combined cargo description exceeds the 255-character limit. Please shorten item names.'
+                : 'Please add at least one cargo item.';
 
-        if (count($cargoItemList) === 0) {
-            return back()->withErrors(['cargo_name' => 'Please add at least one cargo item.'])->withInput();
+            return back()->withErrors(['cargo_name' => $errorMessage])->withInput();
         }
-
-        $cargoSummary = $this->formatCargoSummary($cargoItemList, '');
-        $itemsDescription = $cargoSummary['description'];
-        $totalQuantity = $cargoSummary['total_qty'];
-        if (strlen($itemsDescription) > 255) {
-            return back()->withErrors(['cargo_name' => 'Combined cargo description exceeds the 255-character limit. Please shorten item names.'])->withInput();
-        }
+        $itemsDescription = $parsedCargo['items'];
+        $totalQuantity = $parsedCargo['qty'];
 
         $sessionUser = session('user', []);
         $username = '';

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Lantsa extends Model
@@ -18,4 +19,9 @@ class Lantsa extends Model
         'fare',
         'status',
     ];
+
+    public function scopeForVessel(Builder $query, string $vessel): Builder
+    {
+        return $query->where('lantsa', $vessel);
+    }
 }

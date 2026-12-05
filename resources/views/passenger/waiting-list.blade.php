@@ -42,6 +42,8 @@
                                 @csrf
                                 <button type="submit" class="btn banner-btn-cancel">Cancel</button>
                             </form>
+                        @else
+                            <button type="button" class="btn banner-btn-cancel" disabled title="Checked-in tickets cannot be cancelled" style="opacity: 0.55; cursor: not-allowed;">Cancel</button>
                         @endif
                     </div>
                     <div class="capacity">
@@ -72,13 +74,6 @@
 
     <div class="wl-grid">
         @forelse($trips as $trip)
-            @php
-                $capText = $trip['capacity_text'] ?? '0/40';
-                $capParts = explode('/', $capText);
-                $capUsed = isset($capParts[0]) ? (int) trim($capParts[0]) : 0;
-                $capMax = isset($capParts[1]) ? (int) trim($capParts[1]) : 40;
-                $capPct = $capMax > 0 ? max(0, min(100, round(($capUsed / $capMax) * 100))) : 0;
-            @endphp
             <article class="wl-card">
                 <div class="trip-card-head">
                     <div class="trip-route-wrap">
@@ -100,8 +95,7 @@
                         <span class="meta-icon meta-icon-teal">@include('partials.icon', ['name' => 'users'])</span>
                         <div class="cap-block">
                             <span class="small-label">Capacity</span>
-                            <strong class="cap-value">{{ $capText }}</strong>
-                            <div class="cap-bar"><span style="width: {{ $capPct }}%"></span></div>
+                            <strong class="cap-value">{{ $trip['capacity_text'] ?? '0/40' }}</strong>
                         </div>
                     </div>
                 </div>
