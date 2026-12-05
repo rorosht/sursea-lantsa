@@ -14,7 +14,7 @@
                 <tr>
                     <td><strong>{{ $row[0] }}</strong></td>
                     <td>
-                        <strong>Surigao Port</strong>
+                        <strong>{{ $row[5] ?? 'Surigao City' }}</strong>
                         <span class="arrow">→</span>
                         <strong class="dest">{{ $row[1] }}</strong>
                     </td>

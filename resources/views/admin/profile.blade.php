@@ -5,14 +5,24 @@
 
 @section('content')
 @php
-    $adminProfile = session('admin_profile', [
-        'name' => 'Administrator',
-        'title' => 'Port Operations & Maritime System Administrator',
-        'email' => 'admin@sursea.example',
-        'contact' => '+63 917 800 2026',
-        'office' => 'Surigao City Port Authority Terminal, Surigao del Norte',
-        'department' => 'SURSEA Maritime Development Office',
-    ]);
+    $user = session('user', []);
+    $sessionAdminProfile = session('admin_profile', []);
+    $adminProfile = [
+        'name' => $user['name'] ?? ($sessionAdminProfile['name'] ?? 'Administrator'),
+        'title' => $user['title'] ?? ($sessionAdminProfile['title'] ?? 'Port Operations & Maritime System Administrator'),
+        'email' => $user['email'] ?? ($sessionAdminProfile['email'] ?? 'admin@sursea.example'),
+        'contact' => $user['contact'] ?? ($sessionAdminProfile['contact'] ?? '+63 917 800 2026'),
+        'office' => $user['office'] ?? ($sessionAdminProfile['office'] ?? 'Surigao City Port Authority Terminal, Surigao del Norte'),
+        'department' => $user['department'] ?? ($sessionAdminProfile['department'] ?? 'SURSEA Maritime Development Office'),
+    ];
+    $activeVesselsCount = count(array_filter(\App\Http\Controllers\Controller::lantsaRecords(), fn ($v) => ($v['status'] ?? '') === 'Active'));
+    $activeTab = request('tab', session('active_tab', 'profile'));
+    if ($errors->has('current_password') || $errors->has('new_password')) {
+        $activeTab = 'password';
+    }
+    if (!in_array($activeTab, ['profile', 'password', 'audit', 'overview'], true)) {
+        $activeTab = 'profile';
+    }
 @endphp
 
 <div class="page-head">
@@ -26,14 +36,14 @@
 
 {{-- Profile Module Tabs --}}
 <div class="panel-module-tabs" role="tablist">
-    <button type="button" class="panel-tab active" data-panel-tab="adm-tab-profile">Profile Details</button>
-    <button type="button" class="panel-tab" data-panel-tab="adm-tab-password">Change Password &amp; Security</button>
-    <button type="button" class="panel-tab" data-panel-tab="adm-tab-audit">Admin Activity &amp; Audit Log</button>
-    <button type="button" class="panel-tab" data-panel-tab="adm-tab-overview">System &amp; Port Overview</button>
+    <button type="button" class="panel-tab @if($activeTab === 'profile') active @endif" data-panel-tab="adm-tab-profile">Profile Details</button>
+    <button type="button" class="panel-tab @if($activeTab === 'password') active @endif" data-panel-tab="adm-tab-password">Change Password &amp; Security</button>
+    <button type="button" class="panel-tab @if($activeTab === 'audit') active @endif" data-panel-tab="adm-tab-audit">Admin Activity &amp; Audit Log</button>
+    <button type="button" class="panel-tab @if($activeTab === 'overview') active @endif" data-panel-tab="adm-tab-overview">System &amp; Port Overview</button>
 </div>
 
 {{-- Module 1: Profile Details --}}
-<div class="panel-tab-pane active" id="adm-tab-profile">
+<div class="panel-tab-pane @if($activeTab === 'profile') active @endif" id="adm-tab-profile">
     <form method="POST" action="{{ route('admin.profile.save') }}">
         @csrf
         <div class="settings-grid">
@@ -61,7 +71,7 @@
                     </div>
                     <div class="form-field">
                         <label for="adm_contact">Contact number</label>
-                        <input type="text" id="adm_contact" name="contact" value="{{ old('contact', $adminProfile['contact']) }}" required>
+                        <input type="tel" id="adm_contact" name="contact" value="{{ old('contact', $adminProfile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
                     </div>
                 </div>
 
@@ -99,7 +109,7 @@
 </div>
 
 {{-- Module 2: Change Password & Security --}}
-<div class="panel-tab-pane" id="adm-tab-password">
+<div class="panel-tab-pane @if($activeTab === 'password') active @endif" id="adm-tab-password">
     <div class="settings-grid">
         <section class="box">
             <h2>Change administrator password</h2>
@@ -109,12 +119,14 @@
                 @csrf
                 <div class="form-field">
                     <label for="prof_current_password">Current password</label>
-                    <input type="password" id="prof_current_password" name="current_password" placeholder="Enter current password" required>
+                    <input type="password" id="prof_current_password" name="current_password" class="@error('current_password') is-invalid @enderror" placeholder="Enter current password" required>
+                    @error('current_password')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
                 <div class="form-two">
                     <div class="form-field">
                         <label for="prof_new_password">New password</label>
-                        <input type="password" id="prof_new_password" name="new_password" placeholder="At least 6 characters" minlength="6" required>
+                        <input type="password" id="prof_new_password" name="new_password" class="@error('new_password') is-invalid @enderror" placeholder="At least 6 characters" minlength="6" required>
+                        @error('new_password')<small class="field-error">{{ $message }}</small>@enderror
                     </div>
                     <div class="form-field">
                         <label for="prof_new_password_confirmation">Confirm new password</label>
@@ -142,7 +154,7 @@
 </div>
 
 {{-- Module 3: Admin Activity & Audit Log --}}
-<div class="panel-tab-pane" id="adm-tab-audit">
+<div class="panel-tab-pane @if($activeTab === 'audit') active @endif" id="adm-tab-audit">
     <section class="box">
         <h2>Administrative audit log</h2>
         <p class="subtitle" style="margin-bottom: 16px;">Recent actions performed by the administrator across operator approvals, route requests, manifest, and cargo.</p>
@@ -177,7 +189,7 @@
 </div>
 
 {{-- Module 4: System & Port Overview --}}
-<div class="panel-tab-pane" id="adm-tab-overview">
+<div class="panel-tab-pane @if($activeTab === 'overview') active @endif" id="adm-tab-overview">
     <div class="stat-grid cols-3">
         <div class="stat-card">
             <p class="stat-label">Pending operator approvals</p>
@@ -191,7 +203,7 @@
         </div>
         <div class="stat-card">
             <p class="stat-label">Active vessels</p>
-            <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
+            <p class="stat-number">{{ $activeVesselsCount }}</p>
             <p class="stat-note"><a href="{{ route('admin.module', 'lantsa-routes') }}">Open Lantsa directory →</a></p>
         </div>
     </div>

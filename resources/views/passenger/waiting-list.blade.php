@@ -1,4 +1,4 @@
-@extends('layouts.passenger')
+ @extends('layouts.passenger')
 
 @section('title', 'Waiting List - SURSEA')
 
@@ -7,15 +7,22 @@
 <div class="container page">
     <div class="wl-top">
         <div>
+            <p class="eyebrow">QUEUE &amp; STANDBY</p>
             <h1 class="page-title big">Waiting List</h1>
             <p class="wl-lead">The Waiting List Module lets passengers queue for a full trip, tracks their position, and automatically moves them to a confirmed reservation, with a notification, when a seat becomes available.</p>
         </div>
 
         @if($isPassenger && $waitlist)
+            @php
+                $wlRawStatus = (string) ($waitlist['status'] ?? 'Waiting');
+                $wlDisplayStatus = in_array($wlRawStatus, ['Moved to seat', 'Checked in'], true)
+                    ? $wlRawStatus
+                    : ($waitlist['trip']['status'] ?? $wlRawStatus);
+            @endphp
             <div class="wl-banner">
                 <div class="wl-banner-head">
                     <h2>{{ $waitlist['trip']['from'] }} → {{ $waitlist['trip']['to'] }}</h2>
-                    <span class="badge green-dark">On Going</span>
+                    <span class="badge {{ \App\Http\Controllers\Controller::badge($wlDisplayStatus) }}">{{ $wlDisplayStatus }}</span>
                 </div>
                 <div class="wl-banner-grid">
                     <div>
@@ -28,7 +35,15 @@
                     </div>
                 </div>
                 <div class="wl-banner-bottom">
-                    <button type="button" class="btn banner-btn" data-open-modal="ticketModal">View Ticket</button>
+                    <div class="action-group">
+                        <button type="button" class="btn banner-btn" data-open-modal="ticketModal">View Ticket</button>
+                        @if($wlRawStatus !== 'Checked in')
+                            <form method="POST" action="{{ route('waitlist.cancel') }}" onsubmit="return confirm('Cancel your waiting list entry?');">
+                                @csrf
+                                <button type="submit" class="btn banner-btn-cancel">Cancel</button>
+                            </form>
+                        @endif
+                    </div>
                     <div class="capacity">
                         <p>Capacity</p>
                         <strong>{{ $waitlist['trip']['capacity_text'] ?? '0/40' }}</strong>
@@ -50,30 +65,49 @@
         </div>
     @endif
 
-    <h2 class="section-title">On Going List</h2>
+    <div class="section-head-row">
+        <h2 class="section-title">On Going List</h2>
+        <span class="section-count-pill">{{ count($trips) }} {{ count($trips) === 1 ? 'trip' : 'trips' }} active</span>
+    </div>
 
     <div class="wl-grid">
         @forelse($trips as $trip)
+            @php
+                $capText = $trip['capacity_text'] ?? '0/40';
+                $capParts = explode('/', $capText);
+                $capUsed = isset($capParts[0]) ? (int) trim($capParts[0]) : 0;
+                $capMax = isset($capParts[1]) ? (int) trim($capParts[1]) : 40;
+                $capPct = $capMax > 0 ? max(0, min(100, round(($capUsed / $capMax) * 100))) : 0;
+            @endphp
             <article class="wl-card">
-                <div class="trip-top">
-                    <h3>{{ $trip['from'] }} → {{ $trip['to'] }}</h3>
-                    <span class="badge solid blue">On Going</span>
-                </div>
-                <p class="trip-sub">{{ $trip['lantsa'] }} · Today</p>
-
-                <div class="trip-mid">
-                    <div>
-                        <span class="small-label">Next Arrival Time</span>
-                        <strong class="time">@include('partials.icon', ['name' => 'clock']) {{ $trip['arrival'] }}</strong>
+                <div class="trip-card-head">
+                    <div class="trip-route-wrap">
+                        <span class="vessel-chip">@include('partials.icon', ['name' => 'ship']) {{ $trip['lantsa'] }} · Today</span>
+                        <h3>{{ $trip['from'] }} → {{ $trip['to'] }}</h3>
                     </div>
-                    <div class="cap">
-                        <span class="small-label">Capacity</span>
-                        <span class="cap-value">{{ $trip['capacity_text'] ?? '0/40' }}</span>
-                    </div>
+                    <span class="badge solid {{ \App\Http\Controllers\Controller::badge($trip['status']) }}">{{ $trip['status'] }}</span>
                 </div>
 
-                <div class="trip-actions">
-                    <a href="{{ route('waitlist.form', $trip['id']) }}" class="btn btn-dark btn-sm">Add to waiting list</a>
+                <div class="trip-meta-strip">
+                    <div class="trip-meta-item">
+                        <span class="meta-icon">@include('partials.icon', ['name' => 'clock'])</span>
+                        <div>
+                            <span class="small-label">Next Arrival Time</span>
+                            <strong class="time">{{ $trip['arrival'] }}</strong>
+                        </div>
+                    </div>
+                    <div class="trip-meta-item">
+                        <span class="meta-icon meta-icon-teal">@include('partials.icon', ['name' => 'users'])</span>
+                        <div class="cap-block">
+                            <span class="small-label">Capacity</span>
+                            <strong class="cap-value">{{ $capText }}</strong>
+                            <div class="cap-bar"><span style="width: {{ $capPct }}%"></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="trip-actions single-action">
+                    <a href="{{ route('waitlist.form', $trip['id']) }}" class="btn btn-blue btn-block">@include('partials.icon', ['name' => 'clock']) Add to waiting list @include('partials.icon', ['name' => 'arrow-right'])</a>
                 </div>
             </article>
         @empty
@@ -83,7 +117,7 @@
 </div>
 
 @if($isPassenger && $waitlist)
-    @include('partials.ticket', ['ticket' => $waitlist, 'open' => false])
+    @include('partials.ticket', ['ticket' => $waitlist, 'open' => (bool) session('show_ticket') || request()->boolean('ticket')])
 @endif
 
 @include('partials.footer')

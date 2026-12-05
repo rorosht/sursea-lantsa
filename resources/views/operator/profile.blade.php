@@ -6,20 +6,30 @@
 @section('content')
 @php
     $user = session('user', []);
-    $profile = session('operator_profile', [
-        'business' => $user['business'] ?? '',
-        'lantsa' => $user['lantsa'] ?? '',
-        'service' => 'Passenger & Cargo',
-        'seats' => '40',
-        'email' => $user['email'] ?? '',
-        'contact' => $user['contact'] ?? '',
-        'address' => 'Surigao City, Surigao del Norte',
-    ]);
-    $prefs = session('operator_prefs', [
+    $sessionProfile = session('operator_profile', []);
+    $profile = [
+        'business' => $user['business'] ?? ($sessionProfile['business'] ?? ''),
+        'lantsa' => $user['lantsa'] ?? ($sessionProfile['lantsa'] ?? ''),
+        'service' => $user['service'] ?? ($sessionProfile['service'] ?? 'Passenger & Cargo'),
+        'seats' => (string) ($user['seats'] ?? ($sessionProfile['seats'] ?? 40)),
+        'email' => $user['email'] ?? ($sessionProfile['email'] ?? ''),
+        'contact' => $user['contact'] ?? ($sessionProfile['contact'] ?? ''),
+        'address' => $user['address'] ?? ($sessionProfile['address'] ?? 'Surigao City, Surigao del Norte'),
+    ];
+    $userPrefs = is_array($user['preferences'] ?? null) ? $user['preferences'] : [];
+    $prefs = ! empty($userPrefs) ? $userPrefs : session('operator_prefs', [
         'auto_waitlist_promote' => true,
         'qr_sound_alert' => true,
         'cargo_sms_receipt' => true,
     ]);
+    $vesselName = $profile['lantsa'] !== '' ? $profile['lantsa'] : 'Assigned Vessel';
+    $activeTab = request('tab', session('active_tab', 'business'));
+    if ($errors->has('current_password') || $errors->has('new_password')) {
+        $activeTab = 'security';
+    }
+    if (!in_array($activeTab, ['business', 'security', 'preferences', 'activity'], true)) {
+        $activeTab = 'business';
+    }
 @endphp
 
 <div class="page-head">
@@ -32,14 +42,14 @@
 
 {{-- Profile Module Switcher Tabs --}}
 <div class="panel-module-tabs" role="tablist">
-    <button type="button" class="panel-tab active" data-panel-tab="op-tab-business">Business &amp; Vessel Profile</button>
-    <button type="button" class="panel-tab" data-panel-tab="op-tab-security">Change Password &amp; Security</button>
-    <button type="button" class="panel-tab" data-panel-tab="op-tab-preferences">Operations &amp; Notification Settings</button>
-    <button type="button" class="panel-tab" data-panel-tab="op-tab-activity">Operator Activity Log</button>
+    <button type="button" class="panel-tab @if($activeTab === 'business') active @endif" data-panel-tab="op-tab-business">Business &amp; Vessel Profile</button>
+    <button type="button" class="panel-tab @if($activeTab === 'security') active @endif" data-panel-tab="op-tab-security">Change Password &amp; Security</button>
+    <button type="button" class="panel-tab @if($activeTab === 'preferences') active @endif" data-panel-tab="op-tab-preferences">Operations &amp; Notification Settings</button>
+    <button type="button" class="panel-tab @if($activeTab === 'activity') active @endif" data-panel-tab="op-tab-activity">Operator Activity Log</button>
 </div>
 
 {{-- Module 1: Business & Vessel Profile --}}
-<div class="panel-tab-pane active" id="op-tab-business">
+<div class="panel-tab-pane @if($activeTab === 'business') active @endif" id="op-tab-business">
     <form method="POST" action="{{ route('operator.profile.save') }}">
         @csrf
         <div class="settings-grid">
@@ -65,7 +75,7 @@
                         <label for="service">Vessel service type</label>
                         <select id="service" name="service" class="input-select" style="width: 100%;">
                             @foreach(['Passenger & Cargo', 'Passenger Only', 'Cargo Only'] as $sType)
-                                <option value="{{ $sType }}" @selected(($profile['service'] ?? 'Passenger & Cargo') === $sType)>{{ $sType }}</option>
+                                <option value="{{ $sType }}" @selected(old('service', $profile['service'] ?? 'Passenger & Cargo') === $sType)>{{ $sType }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -82,7 +92,7 @@
                     </div>
                     <div class="form-field">
                         <label for="contact">Contact number</label>
-                        <input type="text" id="contact" name="contact" value="{{ old('contact', $profile['contact']) }}" required>
+                        <input type="tel" id="contact" name="contact" value="{{ old('contact', $profile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
                     </div>
                 </div>
 
@@ -123,7 +133,7 @@
 </div>
 
 {{-- Module 2: Change Password & Security --}}
-<div class="panel-tab-pane" id="op-tab-security">
+<div class="panel-tab-pane @if($activeTab === 'security') active @endif" id="op-tab-security">
     <div class="settings-grid">
         <section class="box">
             <h2>Change operator password</h2>
@@ -133,12 +143,14 @@
                 @csrf
                 <div class="form-field">
                     <label for="current_password">Current password</label>
-                    <input type="password" id="current_password" name="current_password" placeholder="Enter current password" required>
+                    <input type="password" id="current_password" name="current_password" class="@error('current_password') is-invalid @enderror" placeholder="Enter current password" required>
+                    @error('current_password')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
                 <div class="form-two">
                     <div class="form-field">
                         <label for="new_password">New password</label>
-                        <input type="password" id="new_password" name="new_password" placeholder="At least 6 characters" minlength="6" required>
+                        <input type="password" id="new_password" name="new_password" class="@error('new_password') is-invalid @enderror" placeholder="At least 6 characters" minlength="6" required>
+                        @error('new_password')<small class="field-error">{{ $message }}</small>@enderror
                     </div>
                     <div class="form-field">
                         <label for="new_password_confirmation">Confirm new password</label>
@@ -158,7 +170,7 @@
                 </div>
                 <div class="policy">
                     <strong>Port Gate QR Scanner Tablet</strong>
-                    <span>Authorized check-in scanner for MV Isla Norte</span>
+                    <span>Authorized check-in scanner for {{ $vesselName }}</span>
                 </div>
             </div>
         </section>
@@ -166,7 +178,7 @@
 </div>
 
 {{-- Module 3: Operations & Notification Preferences --}}
-<div class="panel-tab-pane" id="op-tab-preferences">
+<div class="panel-tab-pane @if($activeTab === 'preferences') active @endif" id="op-tab-preferences">
     <section class="box">
         <form method="POST" action="{{ route('operator.profile.preferences') }}">
             @csrf
@@ -206,7 +218,7 @@
 </div>
 
 {{-- Module 4: Operator Activity Log --}}
-<div class="panel-tab-pane" id="op-tab-activity">
+<div class="panel-tab-pane @if($activeTab === 'activity') active @endif" id="op-tab-activity">
     <section class="box">
         <h2>Recent operator activity log</h2>
         <p class="subtitle" style="margin-bottom: 16px;">Audit trail of trip schedule updates, QR ticket check-ins, cargo pricing, and route requests.</p>

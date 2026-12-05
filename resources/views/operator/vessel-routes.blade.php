@@ -43,7 +43,7 @@
             @include('partials.icon', ['name' => 'ship'])
         </div>
         <p class="stat-number small">{{ $vesselName }}</p>
-        <p class="stat-note">Passenger &amp; Cargo · 40 seats</p>
+        <p class="stat-note">{{ $user['service'] ?? 'Passenger & Cargo' }} · {{ $user['seats'] ?? 40 }} seats</p>
     </div>
     <div class="stat-card">
         <div class="stat-top">
@@ -64,7 +64,7 @@
 </div>
 
 {{-- Request Route Approval Box --}}
-<section class="box hidden" id="requestRouteBox">
+<section class="box {{ $errors->any() && old('_form') === 'op_request_route' ? '' : 'hidden' }}" id="requestRouteBox">
     <div class="box-head">
         <div>
             <h2>Request new route approval</h2>
@@ -75,50 +75,51 @@
 
     <form method="POST" action="{{ route('operator.routes.request') }}">
         @csrf
+        <input type="hidden" name="_form" value="op_request_route">
         <div class="form-two">
             <div class="form-field">
                 <label for="req_origin">Origin</label>
-                <input type="text" id="req_origin" name="origin" list="surseaPlacesList" value="{{ old('origin') }}" placeholder="e.g. Surigao City" required>
+                <input type="text" id="req_origin" name="origin" list="surseaPlacesList" value="{{ old('_form') === 'op_request_route' ? old('origin') : '' }}" placeholder="e.g. Surigao City" required>
             </div>
             <div class="form-field">
                 <label for="req_destination">Destination</label>
-                <input type="text" id="req_destination" name="destination" list="surseaPlacesList" value="{{ old('destination') }}" placeholder="e.g. Basilisa" required>
+                <input type="text" id="req_destination" name="destination" list="surseaPlacesList" value="{{ old('_form') === 'op_request_route' ? old('destination') : '' }}" placeholder="e.g. Basilisa" required>
             </div>
         </div>
         <div class="form-two">
             <div class="form-field">
                 <label for="req_port">Via port / pier</label>
-                <input type="text" id="req_port" name="port" value="{{ old('port') }}" placeholder="e.g. Basilisa Port" required>
+                <input type="text" id="req_port" name="port" value="{{ old('_form') === 'op_request_route' ? old('port') : '' }}" placeholder="e.g. Basilisa Port" required>
             </div>
             <div class="form-field">
                 <label for="req_type">Lantsa service type for this route</label>
                 <select id="req_type" name="type" class="input-select" style="width: 100%;" required>
-                    <option value="Passenger & Cargo">Passenger &amp; Cargo</option>
-                    <option value="Passenger Only">Passenger Only</option>
-                    <option value="Cargo Only">Cargo Only</option>
+                    <option value="Passenger & Cargo" @selected(old('_form') === 'op_request_route' && old('type') === 'Passenger & Cargo')>Passenger &amp; Cargo</option>
+                    <option value="Passenger Only" @selected(old('_form') === 'op_request_route' && old('type') === 'Passenger Only')>Passenger Only</option>
+                    <option value="Cargo Only" @selected(old('_form') === 'op_request_route' && old('type') === 'Cargo Only')>Cargo Only</option>
                 </select>
             </div>
         </div>
         <div class="form-two">
             <div class="form-field">
                 <label for="req_fare">Proposed passenger fare</label>
-                <input type="text" id="req_fare" name="fare" value="{{ old('fare', '₱150') }}" required>
+                <input type="text" id="req_fare" name="fare" value="{{ old('_form') === 'op_request_route' ? old('fare', '₱150') : '₱150' }}" required>
             </div>
             <div class="form-field">
                 <label for="req_cargo_fee">Proposed cargo fee</label>
-                <input type="text" id="req_cargo_fee" name="cargo_fee" value="{{ old('cargo_fee', '₱25 / item') }}" required>
+                <input type="text" id="req_cargo_fee" name="cargo_fee" value="{{ old('_form') === 'op_request_route' ? old('cargo_fee', '₱25 / item') : '₱25 / item' }}" required>
             </div>
         </div>
         <div class="form-field">
             <label for="req_notes">Operational notes / schedule frequency</label>
-            <input type="text" id="req_notes" name="notes" value="{{ old('notes') }}" placeholder="e.g. Daily morning & afternoon trips">
+            <input type="text" id="req_notes" name="notes" value="{{ old('_form') === 'op_request_route' ? old('notes') : '' }}" placeholder="e.g. Daily morning & afternoon trips">
         </div>
         <button type="submit" class="btn btn-blue">Submit route request</button>
     </form>
 </section>
 
 {{-- Edit Route Box --}}
-<section class="box hidden" id="editOperatorRouteBox">
+<section class="box {{ $errors->any() && old('_form') === 'op_edit_route' ? '' : 'hidden' }}" id="editOperatorRouteBox">
     <div class="box-head">
         <div>
             <h2>Edit route details</h2>
@@ -129,46 +130,47 @@
 
     <form method="POST" action="{{ route('operator.routes.update') }}">
         @csrf
-        <input type="hidden" name="id" id="edit_route_id">
+        <input type="hidden" name="_form" value="op_edit_route">
+        <input type="hidden" name="id" id="edit_route_id" value="{{ old('_form') === 'op_edit_route' ? old('id') : '' }}">
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_route_origin">Origin</label>
-                <input type="text" id="edit_route_origin" name="origin" list="surseaPlacesList" required>
+                <input type="text" id="edit_route_origin" name="origin" list="surseaPlacesList" value="{{ old('_form') === 'op_edit_route' ? old('origin') : '' }}" required>
             </div>
             <div class="form-field">
                 <label for="edit_route_destination">Destination</label>
-                <input type="text" id="edit_route_destination" name="destination" list="surseaPlacesList" required>
+                <input type="text" id="edit_route_destination" name="destination" list="surseaPlacesList" value="{{ old('_form') === 'op_edit_route' ? old('destination') : '' }}" required>
             </div>
         </div>
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_route_port">Via port / pier</label>
-                <input type="text" id="edit_route_port" name="port" required>
+                <input type="text" id="edit_route_port" name="port" value="{{ old('_form') === 'op_edit_route' ? old('port') : '' }}" required>
             </div>
             <div class="form-field">
                 <label for="edit_route_status">Status</label>
                 <select id="edit_route_status" name="status" class="input-select" style="width: 100%;">
-                    <option value="Active">Active</option>
-                    <option value="Not Available">Not Available</option>
+                    <option value="Active" @selected(old('_form') === 'op_edit_route' && old('status') === 'Active')>Active</option>
+                    <option value="Not Available" @selected(old('_form') === 'op_edit_route' && old('status') === 'Not Available')>Not Available</option>
                 </select>
             </div>
         </div>
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_route_fare">Passenger fare</label>
-                <input type="text" id="edit_route_fare" name="fare" required>
+                <input type="text" id="edit_route_fare" name="fare" value="{{ old('_form') === 'op_edit_route' ? old('fare') : '' }}" required>
             </div>
             <div class="form-field">
                 <label for="edit_route_cargo_fee">Cargo fee</label>
-                <input type="text" id="edit_route_cargo_fee" name="cargo_fee" required>
+                <input type="text" id="edit_route_cargo_fee" name="cargo_fee" value="{{ old('_form') === 'op_edit_route' ? old('cargo_fee') : '' }}" required>
             </div>
         </div>
         <div class="form-field">
             <label for="edit_route_type">Service type</label>
             <select id="edit_route_type" name="type" class="input-select" style="width: 100%;">
-                <option value="Passenger & Cargo">Passenger &amp; Cargo</option>
-                <option value="Passenger Only">Passenger Only</option>
-                <option value="Cargo Only">Cargo Only</option>
+                <option value="Passenger & Cargo" @selected(old('_form') === 'op_edit_route' && old('type') === 'Passenger & Cargo')>Passenger &amp; Cargo</option>
+                <option value="Passenger Only" @selected(old('_form') === 'op_edit_route' && old('type') === 'Passenger Only')>Passenger Only</option>
+                <option value="Cargo Only" @selected(old('_form') === 'op_edit_route' && old('type') === 'Cargo Only')>Cargo Only</option>
             </select>
         </div>
         <button type="submit" class="btn btn-blue">Save route changes</button>

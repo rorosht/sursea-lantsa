@@ -7,10 +7,17 @@ function filterTable() {
     var text = searchInput ? searchInput.value.toLowerCase() : "";
     var status = statusSelect ? statusSelect.value : "";
 
+    if (searchInput) {
+        searchInput.classList.toggle("has-filter", text.trim() !== "");
+    }
+
     tableRows.forEach(function (row) {
         var textMatch = row.textContent.toLowerCase().indexOf(text) !== -1;
 
-        var badges = row.querySelectorAll(".badge");
+        var badges = row.querySelectorAll("[data-status-badge]");
+        if (badges.length === 0) {
+            badges = row.querySelectorAll(".badge:not(.plain)");
+        }
         var statusMatch = status === "";
         badges.forEach(function (b) {
             if (b.textContent.trim() === status) {
@@ -32,25 +39,7 @@ if (statusSelect) {
     statusSelect.addEventListener("change", filterTable);
 }
 
-// 2. Notifications: "Mark all as read"
-var markReadButton = document.getElementById("markAllRead");
-
-if (markReadButton) {
-    markReadButton.addEventListener("click", function () {
-        document
-            .querySelectorAll("#filterTable .badge")
-            .forEach(function (badge) {
-                if (badge.textContent.trim() === "Unread") {
-                    badge.textContent = "Read";
-                    badge.className = "badge grey";
-                }
-            });
-        var unreadStat = document.getElementById("unreadStatCount");
-        if (unreadStat) {
-            unreadStat.textContent = "0";
-        }
-    });
-}
+// 2. Notifications: "Mark all as read" posts cleanly to server endpoint
 
 // 3. Toggle collapsible form boxes (Schedule crossing, Add passenger, Log cargo)
 document.querySelectorAll("[data-toggle-box]").forEach(function (btn) {
@@ -95,8 +84,10 @@ document.querySelectorAll("[data-preview-ticket]").forEach(function (button) {
                 "<dt>Receiver contact number:</dt><dd>" + escapeHtml(button.dataset.receiverContact) + "</dd>" +
                 "<dt>Cargo name:</dt><dd>" + escapeHtml(button.dataset.items) + "</dd>" +
                 "<dt>Cargo quantity:</dt><dd>" + escapeHtml(button.dataset.qty) + "</dd>" +
-                "<dt>Lantsa name:</dt><dd>" + escapeHtml(button.dataset.lantsa) + "</dd>";
-            totalWrap.classList.add("hidden");
+                "<dt>Lantsa name:</dt><dd>" + escapeHtml(button.dataset.lantsa) + "</dd>" +
+                "<dt>Status:</dt><dd>" + escapeHtml(button.dataset.status || "Pending") + "</dd>";
+            totalWrap.classList.remove("hidden");
+            totalEl.textContent = button.dataset.fee || ("₱" + ((parseInt(button.dataset.qty, 10) || 1) * 25));
             noteEl.textContent = "Please take a screenshot on this ticket for verification before delivery.";
         } else {
             titleEl.textContent = "Passenger Reservation Ticket";
@@ -107,14 +98,19 @@ document.querySelectorAll("[data-preview-ticket]").forEach(function (button) {
                 "<dt>Cargo quantity:</dt><dd>" + escapeHtml(button.dataset.cargo || "0") + "</dd>" +
                 "<dt>Route and departure date/time:</dt><dd>" + escapeHtml(button.dataset.route) + "</dd>" +
                 "<dt>Lantsa name:</dt><dd>" + escapeHtml(button.dataset.lantsa) + "</dd>" +
-                "<dt>Contact Number:</dt><dd>" + escapeHtml(button.dataset.contact) + "</dd>";
+                "<dt>Contact Number:</dt><dd>" + escapeHtml(button.dataset.contact) + "</dd>" +
+                (button.dataset.status ? "<dt>Status:</dt><dd>" + escapeHtml(button.dataset.status) + "</dd>" : "");
             totalWrap.classList.remove("hidden");
             totalEl.textContent = button.dataset.total || "150";
             noteEl.textContent = "Please take a screenshot on this ticket for verification before boarding";
         }
 
         drawPanelQr(qrEl, ref);
-        ticketModal.classList.add("open");
+        if (typeof openAccessibleModal === "function") {
+            openAccessibleModal(ticketModal, button);
+        } else {
+            ticketModal.classList.add("open");
+        }
     });
 });
 
@@ -159,16 +155,76 @@ var qrResultCode = document.getElementById("qrResultCode");
 var qrResultCategory = document.getElementById("qrResultCategory");
 var qrResultHolder = document.getElementById("qrResultHolder");
 var qrResultRoute = document.getElementById("qrResultRoute");
+var qrSimulatedFlag = document.getElementById("qrSimulatedFlag");
+var qrSimName = document.getElementById("qrSimName");
+var qrSimReceiver = document.getElementById("qrSimReceiver");
+var qrSimRoute = document.getElementById("qrSimRoute");
+var qrSimPassengers = document.getElementById("qrSimPassengers");
+var qrSimCargoQty = document.getElementById("qrSimCargoQty");
+var qrSimItems = document.getElementById("qrSimItems");
 
-function populateScannedQr(code, category, holder, route) {
+var qrScannerBox = document.getElementById("qrScannerBox");
+var qrLookupUrl = qrScannerBox ? qrScannerBox.dataset.lookupUrl || "" : "";
+var qrScanOverlay = document.getElementById("qrScanOverlay");
+var qrScanCanvas = document.createElement("canvas");
+var qrScanCtx = qrScanCanvas.getContext ? qrScanCanvas.getContext("2d", { willReadFrequently: true }) : null;
+var qrScanRaf = null;
+var qrLastScanTime = 0;
+var qrDetectorBusy = false;
+var qrLookupSeq = 0;
+var qrInputDebounceTimer = null;
+var qrBarcodeDetector = null;
+if (typeof window.BarcodeDetector === "function") {
+    try {
+        qrBarcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) {
+        qrBarcodeDetector = null;
+    }
+}
+
+function clearSimMetaInputs() {
+    if (qrSimulatedFlag) qrSimulatedFlag.value = "0";
+    if (qrSimName) qrSimName.value = "";
+    if (qrSimReceiver) qrSimReceiver.value = "";
+    if (qrSimRoute) qrSimRoute.value = "";
+    if (qrSimPassengers) qrSimPassengers.value = "1";
+    if (qrSimCargoQty) qrSimCargoQty.value = "0";
+    if (qrSimItems) qrSimItems.value = "";
+}
+
+function extractTicketCode(rawText) {
+    var trimmed = String(rawText || "").trim();
+    if (!trimmed) return "";
+    var match = trimmed.match(/(?:0000|1000|2000)-\d{5}/i);
+    if (match) {
+        return match[0].toUpperCase();
+    }
+    return trimmed.slice(0, 40);
+}
+
+function populateScannedQr(code, category, holder, route, simMeta) {
     if (qrScannedInput) qrScannedInput.value = code;
     if (qrResultCode) qrResultCode.textContent = code;
-    if (qrResultCategory) qrResultCategory.textContent = category || "Scanned QR Ticket";
+    if (qrResultCategory) {
+        qrResultCategory.textContent = category || "Scanned QR Ticket";
+        qrResultCategory.className = "badge blue";
+    }
     if (qrResultHolder) qrResultHolder.textContent = holder || ("Reference " + code);
     if (qrResultRoute) qrResultRoute.textContent = route || "Ready for port verification";
     if (qrStatusBadge) {
         qrStatusBadge.textContent = "QR Decoded: " + code;
         qrStatusBadge.className = "badge green";
+    }
+    if (qrSimulatedFlag) {
+        qrSimulatedFlag.value = simMeta && simMeta.simulated ? "1" : "0";
+    }
+    if (simMeta) {
+        if (qrSimName) qrSimName.value = simMeta.name || "";
+        if (qrSimReceiver) qrSimReceiver.value = simMeta.receiver || "";
+        if (qrSimRoute) qrSimRoute.value = simMeta.route || "";
+        if (qrSimPassengers) qrSimPassengers.value = simMeta.passengers || "1";
+        if (qrSimCargoQty) qrSimCargoQty.value = simMeta.cargoQty || "0";
+        if (qrSimItems) qrSimItems.value = simMeta.items || "";
     }
     if (qrTicketTypeSelect) {
         if (category && category.toLowerCase().indexOf("cargo") !== -1) {
@@ -181,14 +237,205 @@ function populateScannedQr(code, category, holder, route) {
     }
 }
 
+function lookupTicketByCode(code, sourceLabel) {
+    var cleanCode = String(code || "").trim();
+    if (!cleanCode) return;
+
+    populateScannedQr(
+        cleanCode,
+        qrLookupUrl ? "Looking up ticket..." : "Scanned QR Ticket",
+        "Checking reference " + cleanCode + "...",
+        sourceLabel || "Ready for port verification",
+        {
+            simulated: false,
+            name: "",
+            receiver: "",
+            route: "",
+            passengers: "1",
+            cargoQty: "0",
+            items: ""
+        }
+    );
+    clearSimMetaInputs();
+
+    if (!qrLookupUrl || typeof window.fetch !== "function") {
+        return;
+    }
+
+    var seq = ++qrLookupSeq;
+    fetch(qrLookupUrl + "?ref=" + encodeURIComponent(cleanCode), {
+        headers: {
+            Accept: "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        credentials: "same-origin"
+    })
+        .then(function (resp) {
+            if (!resp.ok) throw new Error("Lookup failed");
+            return resp.json();
+        })
+        .then(function (data) {
+            if (seq !== qrLookupSeq) return;
+            if (data && data.found) {
+                var catLabel = data.category + (data.status ? " (" + data.status + ")" : "");
+                populateScannedQr(
+                    data.ref || cleanCode,
+                    catLabel,
+                    data.holder || ("Reference " + cleanCode),
+                    data.route || sourceLabel || "Ready for port verification",
+                    {
+                        simulated: false,
+                        name: "",
+                        receiver: "",
+                        route: "",
+                        passengers: "1",
+                        cargoQty: "0",
+                        items: ""
+                    }
+                );
+                if (qrTicketTypeSelect && data.kind) {
+                    qrTicketTypeSelect.value = data.kind;
+                }
+                if (qrStatusBadge) {
+                    qrStatusBadge.textContent = "Verified match: " + (data.ref || cleanCode);
+                    qrStatusBadge.className = "badge green";
+                }
+            } else {
+                if (qrScannedInput) qrScannedInput.value = cleanCode;
+                clearSimMetaInputs();
+                if (qrResultCode) qrResultCode.textContent = cleanCode;
+                if (qrResultCategory) {
+                    qrResultCategory.textContent = "Record Not Found";
+                    qrResultCategory.className = "badge amber";
+                }
+                if (qrResultHolder) {
+                    qrResultHolder.textContent = (data && data.message) ? data.message : ("No matching record for " + cleanCode + ".");
+                }
+                if (qrResultRoute) qrResultRoute.textContent = sourceLabel || "Enter or scan a valid reference code";
+                if (qrStatusBadge) {
+                    qrStatusBadge.textContent = "Not found: " + cleanCode;
+                    qrStatusBadge.className = "badge amber";
+                }
+            }
+        })
+        .catch(function () {
+            if (seq !== qrLookupSeq) return;
+            if (qrScannedInput) qrScannedInput.value = cleanCode;
+            clearSimMetaInputs();
+            if (qrStatusBadge) {
+                qrStatusBadge.textContent = "QR Decoded: " + cleanCode;
+                qrStatusBadge.className = "badge green";
+            }
+        });
+}
+
+function decodeImageDataWithJsQr(canvas, ctx) {
+    if (!canvas || !ctx || typeof window.jsQR !== "function") return null;
+    if (!canvas.width || !canvas.height) return null;
+    try {
+        var imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        var result = window.jsQR(imgData.data, canvas.width, canvas.height, {
+            inversionAttempts: "attemptBoth"
+        });
+        return result && result.data ? String(result.data) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function scanRegionWithJsQr(sourceEl, sx, sy, sw, sh) {
+    if (!qrScanCtx || sw < 8 || sh < 8) return null;
+    var maxDim = 1400;
+    var scale = Math.min(1, maxDim / Math.max(sw, sh));
+    if (Math.max(sw, sh) < 260) {
+        scale = 2;
+    }
+    var dw = Math.max(1, Math.round(sw * scale));
+    var dh = Math.max(1, Math.round(sh * scale));
+    qrScanCanvas.width = dw;
+    qrScanCanvas.height = dh;
+    qrScanCtx.imageSmoothingEnabled = scale <= 1;
+    qrScanCtx.fillStyle = "#ffffff";
+    qrScanCtx.fillRect(0, 0, dw, dh);
+    qrScanCtx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, dw, dh);
+    return decodeImageDataWithJsQr(qrScanCanvas, qrScanCtx);
+}
+
+function decodeImageElementQr(img) {
+    var detectorPromise = qrBarcodeDetector
+        ? qrBarcodeDetector
+              .detect(img)
+              .then(function (codes) {
+                  if (codes && codes.length && codes[0].rawValue) {
+                      return String(codes[0].rawValue);
+                  }
+                  return null;
+              })
+              .catch(function () {
+                  return null;
+              })
+        : Promise.resolve(null);
+
+    return detectorPromise.then(function (nativeText) {
+        if (nativeText) return nativeText;
+
+        var w = img.naturalWidth || img.width || 0;
+        var h = img.naturalHeight || img.height || 0;
+        if (!w || !h) return null;
+
+        var regions = [
+            [0, 0, w, h],
+            [Math.floor(w * 0.45), Math.floor(h * 0.45), Math.ceil(w * 0.55), Math.ceil(h * 0.55)],
+            [0, Math.floor(h * 0.5), w, Math.ceil(h * 0.5)],
+            [Math.floor(w * 0.2), Math.floor(h * 0.2), Math.ceil(w * 0.6), Math.ceil(h * 0.6)]
+        ];
+
+        for (var i = 0; i < regions.length; i++) {
+            var r = regions[i];
+            var found = scanRegionWithJsQr(img, r[0], r[1], r[2], r[3]);
+            if (found) return found;
+        }
+        return null;
+    });
+}
+
+function triggerSimulateButton(btn) {
+    if (!btn) return;
+    populateScannedQr(
+        btn.dataset.simulateQr,
+        btn.dataset.qrCategory,
+        btn.dataset.qrHolder,
+        btn.dataset.qrRoute,
+        {
+            simulated: true,
+            name: btn.dataset.simName || "",
+            receiver: btn.dataset.simReceiver || "",
+            route: btn.dataset.simRoute || "",
+            passengers: btn.dataset.simPassengers || "1",
+            cargoQty: btn.dataset.simCargoQty || "0",
+            items: btn.dataset.simItems || ""
+        }
+    );
+}
+
+if (qrScannedInput) {
+    qrScannedInput.addEventListener("input", function () {
+        clearSimMetaInputs();
+        if (qrInputDebounceTimer) {
+            clearTimeout(qrInputDebounceTimer);
+        }
+        var val = qrScannedInput.value.trim();
+        if (/^(?:0000|1000|2000)-\d{5}$/i.test(val)) {
+            qrInputDebounceTimer = setTimeout(function () {
+                lookupTicketByCode(extractTicketCode(val), "Manual Reference Entry");
+            }, 350);
+        }
+    });
+}
+
 document.querySelectorAll("[data-simulate-qr]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-        populateScannedQr(
-            btn.dataset.simulateQr,
-            btn.dataset.qrCategory,
-            btn.dataset.qrHolder,
-            btn.dataset.qrRoute
-        );
+        triggerSimulateButton(btn);
     });
 });
 
@@ -198,28 +445,124 @@ document.querySelectorAll("[data-qr-type]").forEach(function (tab) {
             other.classList.toggle("active", other === tab);
         });
         var t = tab.dataset.qrType;
-        if (t === "cargo") {
-            populateScannedQr("0000-00111", "Cargo Delivery Ticket", "Robert Zabala → Earl Fermillan (9 Items)", "Dinagat → Surigao City · MV Isla Norte");
-        } else if (t === "waitlist") {
-            populateScannedQr("0000-00005", "Waiting List Ticket", "Pedro Lim (2 Passengers · Waitlist #1)", "San Jose → Surigao City · MV Marajaw");
-        } else if (t === "passenger") {
-            populateScannedQr("0000-00003", "Passenger Ticket", "Juan Reyes (3 Passengers · 2 Cargo)", "Surigao City → Dinagat · MV Isla Norte");
+        if (t === "cargo" || t === "waitlist" || t === "passenger") {
+            var matchingBtn = document.querySelector('[data-sim-kind="' + t + '"]');
+            if (matchingBtn) {
+                triggerSimulateButton(matchingBtn);
+            }
         } else if (qrTicketTypeSelect) {
             qrTicketTypeSelect.value = "auto";
         }
     });
 });
 
+var qrCameraFrame = qrVideo ? qrVideo.closest(".qr-camera-frame") : null;
+
+function stopQrCamera(statusText, badgeClass) {
+    if (qrScanRaf !== null) {
+        cancelAnimationFrame(qrScanRaf);
+        qrScanRaf = null;
+    }
+    qrDetectorBusy = false;
+    if (qrStream) {
+        qrStream.getTracks().forEach(function (track) {
+            track.stop();
+        });
+        qrStream = null;
+    }
+    if (qrVideo) {
+        qrVideo.srcObject = null;
+        qrVideo.classList.add("hidden");
+    }
+    if (qrScanOverlay) qrScanOverlay.classList.add("hidden");
+    if (qrCameraFrame) qrCameraFrame.classList.remove("is-scanning");
+    if (qrPlaceholder) qrPlaceholder.classList.remove("hidden");
+    if (stopQrCamBtn) stopQrCamBtn.classList.add("hidden");
+    if (startQrCamBtn) startQrCamBtn.classList.remove("hidden");
+    if (qrStatusBadge && statusText) {
+        qrStatusBadge.textContent = statusText;
+        qrStatusBadge.className = badgeClass || "badge teal";
+    }
+}
+
+function handleCameraDecoded(rawText) {
+    var code = extractTicketCode(rawText);
+    if (!code) return;
+    stopQrCamera();
+    lookupTicketByCode(code, "Live Camera Scan");
+}
+
+function scanVideoLoop(timestamp) {
+    if (!qrStream || !qrVideo) return;
+
+    if (
+        qrVideo.readyState >= 2 &&
+        qrVideo.videoWidth > 0 &&
+        qrVideo.videoHeight > 0 &&
+        timestamp - qrLastScanTime >= 120
+    ) {
+        qrLastScanTime = timestamp;
+
+        if (qrScanCtx) {
+            var scale = Math.min(1, 960 / qrVideo.videoWidth);
+            var w = Math.max(1, Math.round(qrVideo.videoWidth * scale));
+            var h = Math.max(1, Math.round(qrVideo.videoHeight * scale));
+            qrScanCanvas.width = w;
+            qrScanCanvas.height = h;
+            qrScanCtx.drawImage(qrVideo, 0, 0, w, h);
+            var jsQrText = decodeImageDataWithJsQr(qrScanCanvas, qrScanCtx);
+            if (jsQrText) {
+                handleCameraDecoded(jsQrText);
+                return;
+            }
+        }
+
+        if (qrBarcodeDetector && !qrDetectorBusy) {
+            qrDetectorBusy = true;
+            qrBarcodeDetector
+                .detect(qrVideo)
+                .then(function (codes) {
+                    qrDetectorBusy = false;
+                    if (qrStream && codes && codes.length && codes[0].rawValue) {
+                        handleCameraDecoded(codes[0].rawValue);
+                    }
+                })
+                .catch(function () {
+                    qrDetectorBusy = false;
+                });
+        }
+    }
+
+    qrScanRaf = requestAnimationFrame(scanVideoLoop);
+}
+
 if (startQrCamBtn && stopQrCamBtn && qrVideo) {
     startQrCamBtn.addEventListener("click", function () {
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            if (qrStatusBadge) {
+                qrStatusBadge.textContent = "Starting camera...";
+                qrStatusBadge.className = "badge blue";
+            }
             navigator.mediaDevices
-                .getUserMedia({ video: { facingMode: "environment" } })
+                .getUserMedia({
+                    video: {
+                        facingMode: { ideal: "environment" },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                })
                 .then(function (stream) {
                     qrStream = stream;
                     qrVideo.srcObject = stream;
-                    qrVideo.play();
+                    var playPromise = qrVideo.play();
+                    if (playPromise && typeof playPromise.catch === "function") {
+                        playPromise.catch(function () {
+                            stopQrCamera("Camera blocked — tap Start Camera or upload screenshot", "badge amber");
+                        });
+                    }
                     qrVideo.classList.remove("hidden");
+                    if (qrScanOverlay) qrScanOverlay.classList.remove("hidden");
+                    if (qrCameraFrame) qrCameraFrame.classList.add("is-scanning");
                     if (qrPlaceholder) qrPlaceholder.classList.add("hidden");
                     startQrCamBtn.classList.add("hidden");
                     stopQrCamBtn.classList.remove("hidden");
@@ -227,63 +570,109 @@ if (startQrCamBtn && stopQrCamBtn && qrVideo) {
                         qrStatusBadge.textContent = "Camera Scanning...";
                         qrStatusBadge.className = "badge blue";
                     }
+                    qrLastScanTime = 0;
+                    qrScanRaf = requestAnimationFrame(scanVideoLoop);
                 })
                 .catch(function () {
-                    populateScannedQr(
-                        "0000-00003",
-                        "Passenger Ticket (Simulated Camera Scan)",
-                        "Juan Reyes (3 Passengers · 2 Cargo)",
-                        "Surigao City → Dinagat · MV Isla Norte"
-                    );
+                    stopQrCamera("Camera unavailable — upload screenshot or type code", "badge amber");
                 });
         } else {
-            populateScannedQr(
-                "0000-00003",
-                "Passenger Ticket (Simulated Camera Scan)",
-                "Juan Reyes (3 Passengers · 2 Cargo)",
-                "Surigao City → Dinagat · MV Isla Norte"
-            );
+            stopQrCamera("Camera unavailable — upload screenshot or type code", "badge amber");
         }
     });
 
     stopQrCamBtn.addEventListener("click", function () {
+        stopQrCamera("Scanner Ready", "badge teal");
+    });
+
+    window.addEventListener("pagehide", function () {
         if (qrStream) {
-            qrStream.getTracks().forEach(function (track) {
-                track.stop();
-            });
-            qrStream = null;
-        }
-        qrVideo.classList.add("hidden");
-        if (qrPlaceholder) qrPlaceholder.classList.remove("hidden");
-        stopQrCamBtn.classList.add("hidden");
-        startQrCamBtn.classList.remove("hidden");
-        if (qrStatusBadge) {
-            qrStatusBadge.textContent = "Scanner Ready";
-            qrStatusBadge.className = "badge teal";
+            stopQrCamera();
         }
     });
 }
 
 if (qrImageInput) {
     qrImageInput.addEventListener("change", function () {
-        if (qrImageInput.files && qrImageInput.files[0]) {
-            var fileName = qrImageInput.files[0].name;
-            var codeMatch = fileName.match(/0000-\d{5}/);
-            var detectedCode = codeMatch ? codeMatch[0] : "0000-00003";
-            populateScannedQr(
-                detectedCode,
-                "Uploaded QR Screenshot (" + fileName + ")",
-                "Verified Ticket Holder",
-                "Surigao City Port Terminal"
-            );
+        if (!qrImageInput.files || !qrImageInput.files[0]) return;
+        var file = qrImageInput.files[0];
+        var fileName = file.name || "ticket-image";
+
+        if (qrStatusBadge) {
+            qrStatusBadge.textContent = "Decoding image...";
+            qrStatusBadge.className = "badge blue";
         }
+
+        var objectUrl = URL.createObjectURL(file);
+        var img = new Image();
+
+        img.onload = function () {
+            decodeImageElementQr(img).then(function (rawText) {
+                URL.revokeObjectURL(objectUrl);
+                qrImageInput.value = "";
+
+                if (rawText) {
+                    var decodedCode = extractTicketCode(rawText);
+                    if (decodedCode) {
+                        lookupTicketByCode(decodedCode, "Uploaded QR Screenshot (" + fileName + ")");
+                        return;
+                    }
+                }
+
+                var codeMatch = fileName.match(/(?:0000|1000|2000)-\d{5}/);
+                if (codeMatch) {
+                    lookupTicketByCode(codeMatch[0], "Uploaded File (" + fileName + ")");
+                    return;
+                }
+
+                if (qrScannedInput) qrScannedInput.value = "";
+                clearSimMetaInputs();
+                if (qrResultCode) qrResultCode.textContent = "No QR Found";
+                if (qrResultCategory) {
+                    qrResultCategory.textContent = "Scan Failed";
+                    qrResultCategory.className = "badge red";
+                }
+                if (qrResultHolder) {
+                    qrResultHolder.textContent = "Could not detect a readable QR code in " + fileName + ".";
+                }
+                if (qrResultRoute) {
+                    qrResultRoute.textContent = "Try a clearer screenshot or enter the reference code manually.";
+                }
+                if (qrStatusBadge) {
+                    qrStatusBadge.textContent = "No QR code detected in image";
+                    qrStatusBadge.className = "badge red";
+                }
+            });
+        };
+
+        img.onerror = function () {
+            URL.revokeObjectURL(objectUrl);
+            qrImageInput.value = "";
+            if (qrScannedInput) qrScannedInput.value = "";
+            clearSimMetaInputs();
+            if (qrStatusBadge) {
+                qrStatusBadge.textContent = "Could not read image file";
+                qrStatusBadge.className = "badge red";
+            }
+        };
+
+        img.src = objectUrl;
     });
 }
 
 // 7. Clickable Notification Rows (Admin & Operator)
 document.querySelectorAll(".clickable-notif-row[data-href]").forEach(function (row) {
     row.addEventListener("click", function (event) {
-        if (event.target.closest("button, a, form")) {
+        if (event.target.closest("button, form")) {
+            return;
+        }
+        var navForm = row.querySelector("form.notif-read-nav-form");
+        if (navForm) {
+            event.preventDefault();
+            navForm.submit();
+            return;
+        }
+        if (event.target.closest("a")) {
             return;
         }
         window.location.href = row.dataset.href;

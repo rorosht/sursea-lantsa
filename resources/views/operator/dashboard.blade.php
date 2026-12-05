@@ -13,7 +13,10 @@
         fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0,
         \App\Http\Controllers\Controller::manifestRecords($user['lantsa'] ?? null)
     ));
-    $opCargoTotal = array_sum(array_column(\App\Http\Controllers\Controller::cargoRecords($user['lantsa'] ?? null), 'qty'));
+    $opCargoTotal = array_sum(array_map(
+        fn ($c) => in_array($c['status'] ?? '', ['Cancelled', 'Failed'], true) ? 0 : (int) ($c['qty'] ?? 0),
+        \App\Http\Controllers\Controller::cargoRecords($user['lantsa'] ?? null)
+    ));
 @endphp
 
 <div class="page-head">

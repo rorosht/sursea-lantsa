@@ -32,10 +32,17 @@
 
                 <dt>Lantsa name:</dt>
                 <dd>{{ $ticket['lantsa'] }}</dd>
+
+                <dt>Status:</dt>
+                <dd><span class="badge {{ \App\Http\Controllers\Controller::badge($ticket['status'] ?? 'Pending') }}">{{ $ticket['status'] ?? 'Pending' }}</span></dd>
             </dl>
 
             <div class="ticket-foot">
                 <div>
+                    <div class="total">
+                        <strong>Total Payment:</strong>
+                        <span>₱{{ number_format((int) ($ticket['fee'] ?? (($ticket['qty'] ?? 1) * 25))) }}</span>
+                    </div>
                     <p>Please take a screenshot on this ticket for verification before delivery.</p>
                 </div>
                 <div class="qr" data-code="{{ $ticket['ref'] }}"></div>
@@ -62,6 +69,9 @@
 
                 <dt>Contact Number:</dt>
                 <dd>{{ $ticket['contact'] }}</dd>
+
+                <dt>Status:</dt>
+                <dd><span class="badge {{ \App\Http\Controllers\Controller::badge($ticket['status'] ?? 'Reserved') }}">{{ $ticket['status'] ?? 'Reserved' }}</span></dd>
             </dl>
 
             <div class="ticket-foot">

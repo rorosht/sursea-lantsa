@@ -59,7 +59,7 @@
 </div>
 
 {{-- Register Lantsa & Route Box --}}
-<section class="box hidden" id="addLantsaBox">
+<section class="box {{ $errors->any() ? '' : 'hidden' }}" id="addLantsaBox">
     <div class="box-head">
         <div>
             <h2>Register vessel &amp; route</h2>
@@ -73,11 +73,11 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="lantsa">Lantsa / vessel name</label>
-                <input type="text" id="lantsa" name="lantsa" placeholder="e.g. MV Sea Breeze" required>
+                <input type="text" id="lantsa" name="lantsa" value="{{ old('lantsa') }}" placeholder="e.g. MV Sea Breeze" required>
             </div>
             <div class="form-field">
                 <label for="operator">Operator business</label>
-                <input type="text" id="operator" name="operator" placeholder="e.g. Sea Breeze Transport" required>
+                <input type="text" id="operator" name="operator" value="{{ old('operator') }}" placeholder="e.g. Sea Breeze Transport" required>
             </div>
         </div>
 
@@ -85,25 +85,25 @@
             <div class="form-field">
                 <label for="type">Lantsa type</label>
                 <select id="type" name="type" class="input-select" style="width: 100%;" required>
-                    <option value="Passenger & Cargo">Passenger &amp; Cargo</option>
-                    <option value="Passenger Only">Passenger Only</option>
-                    <option value="Cargo Only">Cargo Only</option>
+                    <option value="Passenger & Cargo" @selected(old('type', 'Passenger & Cargo') === 'Passenger & Cargo')>Passenger &amp; Cargo</option>
+                    <option value="Passenger Only" @selected(old('type') === 'Passenger Only')>Passenger Only</option>
+                    <option value="Cargo Only" @selected(old('type') === 'Cargo Only')>Cargo Only</option>
                 </select>
             </div>
             <div class="form-field">
                 <label for="route">Assigned route</label>
-                <input type="text" id="route" name="route" placeholder="e.g. Surigao City → Dinagat" required>
+                <input type="text" id="route" name="route" value="{{ old('route') }}" placeholder="e.g. Surigao City → Dinagat" required>
             </div>
         </div>
 
         <div class="form-two">
             <div class="form-field">
                 <label for="seats">Passenger seat capacity (0 if Cargo Only)</label>
-                <input type="number" id="seats" name="seats" min="0" max="200" value="40" required>
+                <input type="number" id="seats" name="seats" min="0" max="200" value="{{ old('seats', 40) }}" required>
             </div>
             <div class="form-field">
                 <label for="port">Primary port / pier</label>
-                <input type="text" id="port" name="port" value="Surigao City Port" required>
+                <input type="text" id="port" name="port" value="{{ old('port', 'Surigao City Port') }}" required>
             </div>
         </div>
 

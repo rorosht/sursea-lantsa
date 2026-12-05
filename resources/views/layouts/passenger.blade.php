@@ -34,7 +34,7 @@
             <div class="dropdown">
                 <button type="button" class="icon-btn" data-dropdown-btn="bellMenu" aria-label="Notifications">
                     @include('partials.icon', ['name' => 'bell'])
-                    @if(!$isPassenger || $unreadCount > 0)
+                    @if($isPassenger && $unreadCount > 0)
                         <span class="bell-dot"></span>
                     @endif
                 </button>
@@ -43,7 +43,7 @@
                         <div>
                             <p class="menu-title">Notifications</p>
                             @if($isPassenger)
-                                <span class="badge amber">{{ $unreadCount }} unread</span>
+                                <span class="badge {{ $unreadCount > 0 ? 'amber' : 'grey' }}">{{ $unreadCount }} unread</span>
                             @endif
                         </div>
                         @if($isPassenger)
@@ -53,16 +53,33 @@
 
                     @if($isPassenger)
                         <div class="notif-drop-list">
-                            @foreach(array_slice($notifications, 0, 4) as $notif)
-                                <a href="{{ $notif['url'] }}" class="notif-drop-item {{ $notif['status'] === 'Unread' ? 'unread' : '' }}">
-                                    <div class="notif-drop-top">
-                                        <strong>{{ $notif['title'] }}</strong>
-                                        <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
-                                    </div>
-                                    <p>{{ $notif['detail'] }}</p>
-                                    <small>{{ $notif['time'] }} · {{ $notif['action_label'] }} →</small>
-                                </a>
-                            @endforeach
+                            @forelse(array_slice($notifications, 0, 4) as $notif)
+                                @if($notif['status'] === 'Unread')
+                                    <form method="POST" action="{{ route('passenger.notifications.read', $notif['id']) }}" class="notif-drop-form">
+                                        @csrf
+                                        <input type="hidden" name="next" value="{{ $notif['url'] }}">
+                                        <button type="submit" class="notif-drop-item unread">
+                                            <div class="notif-drop-top">
+                                                <strong>{{ $notif['title'] }}</strong>
+                                                <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                                            </div>
+                                            <p>{{ $notif['detail'] }}</p>
+                                            <small>{{ $notif['time'] }} · {{ $notif['action_label'] }} →</small>
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ $notif['url'] }}" class="notif-drop-item">
+                                        <div class="notif-drop-top">
+                                            <strong>{{ $notif['title'] }}</strong>
+                                            <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                                        </div>
+                                        <p>{{ $notif['detail'] }}</p>
+                                        <small>{{ $notif['time'] }} · {{ $notif['action_label'] }} →</small>
+                                    </a>
+                                @endif
+                            @empty
+                                <p class="menu-text">No notifications yet.</p>
+                            @endforelse
                         </div>
                         <a href="{{ route('passenger.notifications') }}" class="menu-item notif-center-btn">Open Notifications Center</a>
                     @else
@@ -137,6 +154,7 @@
     @yield('content')
 </main>
 
+<script src="{{ asset('js/vendor/qrcode.js') }}?v={{ filemtime(public_path('js/vendor/qrcode.js')) }}"></script>
 <script src="{{ asset('js/common.js') }}?v={{ filemtime(public_path('js/common.js')) }}"></script>
 <script src="{{ asset('js/passenger.js') }}?v={{ filemtime(public_path('js/passenger.js')) }}"></script>
 </body>

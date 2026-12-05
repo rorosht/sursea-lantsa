@@ -7,7 +7,8 @@
 @php
     $completedCount = count(array_filter($trips, fn ($t) => $t['status'] === 'Completed'));
     $activeCount = count(array_filter($trips, fn ($t) => in_array($t['status'], ['Boarding', 'On Going'])));
-    $scheduledCount = count(array_filter($trips, fn ($t) => $t['status'] === 'Scheduled'));
+    $scheduledCount = count(array_filter($trips, fn ($t) => ! in_array($t['status'], ['Completed', 'Cancelled', 'Boarding', 'On Going', 'Not Available'])));
+    $activeLantsas = array_values(array_filter($lantsas, fn ($v) => ($v['status'] ?? '') !== 'Suspended'));
 @endphp
 
 <div class="page-head">
@@ -63,7 +64,7 @@
 </div>
 
 {{-- Add new trip schedule form box (toggled by button) --}}
-<section class="box hidden" id="addTripBox">
+<section class="box {{ $errors->any() ? '' : 'hidden' }}" id="addTripBox">
     <div class="box-head">
         <div>
             <h2>Schedule a new crossing</h2>
@@ -77,9 +78,10 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="lantsa">Assigned lantsa</label>
-                <select id="lantsa" name="lantsa" class="input-select" style="width: 100%;" required @disabled(count($lantsas) === 0)>
-                    @forelse($lantsas as $v)
-                        <option value="{{ $v['lantsa'] }}|{{ $v['operator'] }}|{{ $v['seats'] }}">{{ $v['lantsa'] }} ({{ $v['operator'] }} · {{ $v['seats'] }} seats)</option>
+                <select id="lantsa" name="lantsa" class="input-select" style="width: 100%;" required @disabled(count($activeLantsas) === 0)>
+                    @forelse($activeLantsas as $v)
+                        @php $lantsaVal = $v['lantsa'].'|'.$v['operator'].'|'.$v['seats']; @endphp
+                        <option value="{{ $lantsaVal }}" @selected(old('lantsa') === $lantsaVal)>{{ $v['lantsa'] }} ({{ $v['operator'] }} · {{ $v['seats'] }} seats)</option>
                     @empty
                         <option value="">No approved vessels or routes yet</option>
                     @endforelse
@@ -87,17 +89,17 @@
             </div>
             <div class="form-field">
                 <label for="route">Approved crossing route</label>
-                <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($lantsas) === 0)>
+                <select id="route" name="route" class="input-select" style="width: 100%;" required @disabled(count($activeLantsas) === 0)>
                     @php
                         $seenAdminRoutes = [];
                     @endphp
-                    @forelse($lantsas as $v)
+                    @forelse($activeLantsas as $v)
                         @php
                             $routeOptionValue = $v['route'].'|'.$v['port'];
                         @endphp
                         @if(! in_array($routeOptionValue, $seenAdminRoutes, true))
                             @php $seenAdminRoutes[] = $routeOptionValue; @endphp
-                            <option value="{{ $routeOptionValue }}">{{ $v['route'] }} ({{ $v['port'] }})</option>
+                            <option value="{{ $routeOptionValue }}" @selected(old('route') === $routeOptionValue)>{{ $v['route'] }} ({{ $v['port'] }})</option>
                         @endif
                     @empty
                         <option value="">Approve a route in Lantsa &amp; Routes first</option>
@@ -109,19 +111,20 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="departure">Departure time</label>
-                <input type="text" id="departure" name="departure" placeholder="e.g. 02:30 PM" value="02:30 PM" required>
+                <input type="text" id="departure" name="departure" placeholder="e.g. 02:30 PM" value="{{ old('departure', '02:30 PM') }}" required>
             </div>
             <div class="form-field">
                 <label for="status">Initial trip status</label>
                 <select id="status" name="status" class="input-select" style="width: 100%;" required>
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Boarding">Boarding</option>
-                    <option value="On Going">On Going</option>
+                    <option value="Scheduled" @selected(old('status', 'Scheduled') === 'Scheduled')>Scheduled</option>
+                    <option value="Boarding" @selected(old('status') === 'Boarding')>Boarding</option>
+                    <option value="On Going" @selected(old('status') === 'On Going')>On Going</option>
+                    <option value="Cargo Only" @selected(old('status') === 'Cargo Only')>Cargo Only</option>
                 </select>
             </div>
         </div>
 
-        <button type="submit" class="btn btn-blue">Save trip schedule</button>
+        <button type="submit" class="btn btn-blue" @disabled(count($activeLantsas) === 0)>Save trip schedule</button>
     </form>
 </section>
 
@@ -140,11 +143,16 @@
         <input type="text" id="tableSearch" class="input-search" placeholder="Search route, lantsa, operator, or departure time">
         <select id="tableStatus" class="input-select">
             <option value="">All statuses</option>
+            <option value="Available">Available</option>
+            <option value="Almost Full">Almost Full</option>
+            <option value="Full">Full</option>
+            <option value="Cargo Only">Cargo Only</option>
             <option value="Completed">Completed</option>
             <option value="On Going">On Going</option>
             <option value="Boarding">Boarding</option>
             <option value="Scheduled">Scheduled</option>
             <option value="Cancelled">Cancelled</option>
+            <option value="Not Available">Not Available</option>
         </select>
         <a href="{{ route('admin.trips.export') }}" class="input-select export-link">Export list</a>
     </div>
@@ -195,7 +203,7 @@
                             <form method="POST" action="{{ route('admin.trips.status', $trip['id']) }}" class="inline-action-form">
                                 @csrf
                                 <select name="status" class="input-select compact-select" aria-label="Change trip status" onchange="this.form.submit()">
-                                    @foreach(['Scheduled', 'Boarding', 'On Going', 'Completed', 'Cancelled'] as $st)
+                                    @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Scheduled', 'Boarding', 'On Going', 'Completed', 'Cancelled', 'Not Available'] as $st)
                                         <option value="{{ $st }}" @selected($trip['status'] === $st)>{{ $st }}</option>
                                     @endforeach
                                 </select>

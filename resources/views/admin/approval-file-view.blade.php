@@ -48,7 +48,7 @@
                     </div>
                 </div>
 
-                <div style="background: #1e293b; border-radius: 14px; overflow: hidden; border: 1px solid #cbd5e1;">
+                <div style="background: #1e293b; border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1;">
                     <iframe
                         src="{{ route('admin.approvals.file-stream', [$app['id'], $activeIndex]) }}"
                         title="{{ $activeDoc['name'] }}"
@@ -99,13 +99,17 @@
             <label class="note-label" for="note">Admin note / reason (optional)</label>
             <textarea id="note" name="note" rows="3" placeholder="Add a note or rejection reason...">{{ $app['decision_note'] ?? '' }}</textarea>
 
-            <button type="submit" name="decision" value="Approved" class="btn btn-blue btn-block">
-                @include('partials.icon', ['name' => 'check']) Approve operator
-            </button>
-            <button type="submit" name="decision" value="Needs info" class="btn btn-outline btn-block">
+            @if($app['status'] === 'Approved')
+                <div class="alert success" style="margin-bottom: 10px;">This operator application is already approved.</div>
+            @else
+                <a href="{{ route('admin.approvals.show', $app['id']) }}" class="btn btn-blue btn-block">
+                    @include('partials.icon', ['name' => 'check']) Complete Verification Checklist
+                </a>
+            @endif
+            <button type="submit" name="decision" value="Needs info" class="btn btn-outline btn-block" @disabled($app['status'] === 'Approved')>
                 @include('partials.icon', ['name' => 'message']) Request information
             </button>
-            <button type="submit" name="decision" value="Rejected" class="btn btn-outline-red btn-block">
+            <button type="submit" name="decision" value="Rejected" class="btn btn-outline-red btn-block" @disabled($app['status'] === 'Approved')>
                 @include('partials.icon', ['name' => 'x']) Reject application
             </button>
         </form>

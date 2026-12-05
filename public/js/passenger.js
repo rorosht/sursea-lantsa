@@ -3,7 +3,11 @@ document.querySelectorAll("[data-open-modal]").forEach(function (button) {
     button.addEventListener("click", function () {
         var modal = document.getElementById(button.dataset.openModal);
         if (modal) {
-            modal.classList.add("open");
+            if (typeof openAccessibleModal === "function") {
+                openAccessibleModal(modal, button);
+            } else {
+                modal.classList.add("open");
+            }
         }
     });
 });
@@ -13,14 +17,34 @@ document.querySelectorAll(".qr").forEach(function (box) {
     drawQr(box);
 });
 
-// 3. Cargo lines: add / remove
+// 3. Cargo lines: add / remove & live cargo item summary
 var cargoRows = document.getElementById("cargoRows");
 var cargoTemplate = document.getElementById("cargoTemplate");
 var addCargoButton = document.getElementById("addCargo");
+var liveCargoCountEl = document.getElementById("liveCargoCount");
+
+function updateLiveCargoCount() {
+    if (!liveCargoCountEl || !cargoRows) return;
+    var total = 0;
+    cargoRows.querySelectorAll(".cargo-row").forEach(function (row) {
+        var nameInput = row.querySelector('input[name="cargo_name[]"]');
+        var qtyInput = row.querySelector('input[name="cargo_qty[]"]');
+        if (nameInput && nameInput.value.trim() === "") return;
+        var val = qtyInput ? parseInt(qtyInput.value, 10) : 0;
+        if (!isNaN(val) && val > 0) {
+            total += val;
+        }
+    });
+    liveCargoCountEl.textContent = total + (total === 1 ? " item" : " items");
+}
 
 function updateTrashButtons() {
     // when there is only one line, hide its trash button
     cargoRows.classList.toggle("single", cargoRows.children.length === 1);
+    updateLiveCargoCount();
+    if (typeof syncFareEstimate === "function") {
+        syncFareEstimate();
+    }
 }
 
 if (cargoRows && cargoTemplate && addCargoButton) {
@@ -37,7 +61,47 @@ if (cargoRows && cargoTemplate && addCargoButton) {
         }
     });
 
+    cargoRows.addEventListener("input", function (event) {
+        if (event.target && (event.target.name === "cargo_qty[]" || event.target.name === "cargo_name[]")) {
+            updateLiveCargoCount();
+            if (typeof syncFareEstimate === "function") {
+                syncFareEstimate();
+            }
+        }
+    });
+
     updateTrashButtons();
+}
+
+// 3b. Live fare estimate on Seat Reservation form
+var paxInput = document.getElementById("passengers");
+var liveFareEl = document.getElementById("liveFareEstimate");
+
+function syncFareEstimate() {
+    if (!paxInput || !liveFareEl) return;
+    var farePerPax = parseInt(liveFareEl.dataset.farePerPax || "150", 10) || 150;
+    var count = parseInt(paxInput.value, 10);
+    if (isNaN(count) || count < 1) count = 1;
+    var cargoTotalQty = 0;
+    if (cargoRows) {
+        cargoRows.querySelectorAll(".cargo-row").forEach(function (row) {
+            var nameEl = row.querySelector('input[name="cargo_name[]"]');
+            var qtyEl = row.querySelector('input[name="cargo_qty[]"]');
+            if (nameEl && nameEl.value.trim() !== "" && qtyEl) {
+                var q = parseInt(qtyEl.value, 10);
+                if (!isNaN(q) && q > 0) {
+                    cargoTotalQty += q;
+                }
+            }
+        });
+    }
+    var total = count * farePerPax + cargoTotalQty * 25;
+    liveFareEl.textContent = "₱" + total.toLocaleString();
+}
+
+if (paxInput && liveFareEl) {
+    paxInput.addEventListener("input", syncFareEstimate);
+    syncFareEstimate();
 }
 
 // 4. Home page: "+ Add Details" for cargo
@@ -47,19 +111,23 @@ var cargoNote = document.getElementById("cargoNote");
 if (cargoToggle && cargoNote) {
     cargoToggle.addEventListener("click", function () {
         cargoNote.classList.toggle("hidden");
-        cargoToggle.textContent = cargoNote.classList.contains("hidden")
-            ? "+ Add Details"
-            : "− Hide Details";
+        var isHidden = cargoNote.classList.contains("hidden");
+        cargoToggle.textContent = isHidden ? "+ Add Details" : "− Hide Details";
+        if (!isHidden) {
+            cargoNote.focus();
+        }
     });
 }
 
 // 5. Passenger Notifications page: category / unread filter tabs
 var notifFilterBtns = document.querySelectorAll("[data-notif-filter]");
 var notifCards = document.querySelectorAll("#passengerNotifList .notif-card");
+var notifFilterEmpty = document.getElementById("notifFilterEmpty");
 
 notifFilterBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
         var filter = btn.dataset.notifFilter;
+        var visibleCount = 0;
         notifFilterBtns.forEach(function (other) {
             other.classList.toggle("active", other === btn);
         });
@@ -71,7 +139,13 @@ notifFilterBtns.forEach(function (btn) {
                 (filter === "Unread" && status === "Unread") ||
                 type === filter;
             card.classList.toggle("hidden", !show);
+            if (show) {
+                visibleCount++;
+            }
         });
+        if (notifFilterEmpty) {
+            notifFilterEmpty.classList.toggle("hidden", visibleCount > 0);
+        }
     });
 });
 
@@ -121,8 +195,10 @@ document.querySelectorAll("[data-open-tx-ticket]").forEach(function (btn) {
                 "<dt>Receiver contact number:</dt><dd>" + escapeHtmlText(btn.dataset.receiverContact) + "</dd>" +
                 "<dt>Cargo name:</dt><dd>" + escapeHtmlText(btn.dataset.items) + "</dd>" +
                 "<dt>Cargo quantity:</dt><dd>" + escapeHtmlText(btn.dataset.qty) + "</dd>" +
-                "<dt>Lantsa name:</dt><dd>" + escapeHtmlText(btn.dataset.lantsa) + "</dd>";
-            totalWrap.classList.add("hidden");
+                "<dt>Lantsa name:</dt><dd>" + escapeHtmlText(btn.dataset.lantsa) + "</dd>" +
+                "<dt>Status:</dt><dd>" + escapeHtmlText(btn.dataset.status || "Pending") + "</dd>";
+            totalWrap.classList.remove("hidden");
+            totalEl.textContent = "₱" + (btn.dataset.total || ((parseInt(btn.dataset.qty, 10) || 1) * 25));
             noteEl.textContent = "Please take a screenshot on this ticket for verification before delivery.";
         } else {
             titleEl.textContent = "Passenger Reservation Ticket";
@@ -133,7 +209,8 @@ document.querySelectorAll("[data-open-tx-ticket]").forEach(function (btn) {
                 "<dt>Cargo quantity:</dt><dd>" + escapeHtmlText(btn.dataset.cargo || "0") + "</dd>" +
                 "<dt>Route and departure date/time:</dt><dd>" + escapeHtmlText(btn.dataset.route) + "</dd>" +
                 "<dt>Lantsa name:</dt><dd>" + escapeHtmlText(btn.dataset.lantsa) + "</dd>" +
-                "<dt>Contact Number:</dt><dd>" + escapeHtmlText(btn.dataset.contact) + "</dd>";
+                "<dt>Contact Number:</dt><dd>" + escapeHtmlText(btn.dataset.contact) + "</dd>" +
+                "<dt>Status:</dt><dd>" + escapeHtmlText(btn.dataset.status || "Reserved") + "</dd>";
             totalWrap.classList.remove("hidden");
             totalEl.textContent = btn.dataset.total || "150";
             noteEl.textContent = "Please take a screenshot on this ticket for verification before boarding";
@@ -144,6 +221,25 @@ document.querySelectorAll("[data-open-tx-ticket]").forEach(function (btn) {
             drawQr(qrEl);
         }
 
-        txTicketModal.classList.add("open");
+        if (typeof openAccessibleModal === "function") {
+            openAccessibleModal(txTicketModal, btn);
+        } else {
+            txTicketModal.classList.add("open");
+        }
+    });
+});
+
+// 8. Clickable Passenger Notification Cards
+document.querySelectorAll(".clickable-notif-card[data-href]").forEach(function (card) {
+    card.addEventListener("click", function (event) {
+        if (event.target.closest("button, form, a")) {
+            return;
+        }
+        var navForm = card.querySelector("form.notif-read-nav-form");
+        if (navForm) {
+            navForm.submit();
+            return;
+        }
+        window.location.href = card.dataset.href;
     });
 });

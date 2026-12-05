@@ -6,24 +6,28 @@
 @section('content')
 @php
     $lantsa = session('user')['lantsa'] ?? null;
-    $trips = \App\Http\Controllers\Controller::tripScheduleRecords($lantsa);
+    $vesselName = $lantsa ?: 'Assigned Vessel';
     $manifests = \App\Http\Controllers\Controller::manifestRecords($lantsa);
     $cargos = \App\Http\Controllers\Controller::cargoRecords($lantsa);
+    $breakdown = \App\Http\Controllers\Controller::operatorTripRevenueBreakdown($lantsa);
 
-    $totalPassengers = array_sum(array_column($manifests, 'passengers'));
-    $passengerRevenue = $totalPassengers * 150;
-    $totalCargoItems = array_sum(array_column($cargos, 'qty'));
-    $totalCargoCapacity = max(0, count($trips) * 20);
-    $cargoRevenue = array_sum(array_map(fn ($c) => (int) ($c['fee'] ?? (($c['qty'] ?? 0) * 25)), $cargos));
-    $grossRevenue = $passengerRevenue + $cargoRevenue;
-    $totalSeatCap = array_sum(array_column($trips, 'capacity'));
+    $tripRows = $breakdown['trip_rows'];
+    $totalPassengers = $breakdown['total_passengers'];
+    $passengerRevenue = $breakdown['passenger_revenue'];
+    $totalCargoItems = $breakdown['total_cargo_items'];
+    $totalCargoCapacity = $breakdown['total_cargo_capacity'];
+    $cargoRevenue = $breakdown['cargo_revenue'];
+    $grossRevenue = $breakdown['gross_revenue'];
+    $totalSeatCap = $breakdown['total_seat_capacity'];
+    $completedTripsCount = $breakdown['completed_trips'];
+    $utilPct = $breakdown['utilization_pct'];
 @endphp
 
 <div class="page-head">
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Operations Reports &amp; Revenue</h1>
-        <p class="subtitle">Daily gross revenue, passenger fare collections, cargo freight capacity, trips, and transaction logs for MV Isla Norte.</p>
+        <p class="subtitle">Daily gross revenue, passenger fare collections, cargo freight capacity, trips, and transaction logs for {{ $vesselName }}.</p>
     </div>
     <a href="{{ route('operator.reports.export') }}" class="btn btn-blue">
         Export operations &amp; revenue CSV @include('partials.icon', ['name' => 'download'])
@@ -34,7 +38,7 @@
     <div class="stat-card" style="background-color: #77F0FF">
         <div class="stat-top">
             <p class="stat-label">Total gross revenue</p>
-            @include('partials.icon', ['name' => 'report'])
+            @include('partials.icon', ['name' => 'chart'])
         </div>
         <p class="stat-number">₱{{ number_format($grossRevenue) }}</p>
         <p class="stat-note">Passenger fares + cargo freight today</p>
@@ -65,9 +69,9 @@
             <p class="subtitle">Scheduled crossings, passenger occupancy, cargo volume, and gross revenue per trip.</p>
         </div>
         <select class="input-select small-select" aria-label="Filter period">
-            <option>Today · MV Isla Norte</option>
-            <option>This week · MV Isla Norte</option>
-            <option>This month · MV Isla Norte</option>
+            <option>Today · {{ $vesselName }}</option>
+            <option>This week · {{ $vesselName }}</option>
+            <option>This month · {{ $vesselName }}</option>
         </select>
     </div>
 
@@ -86,23 +90,16 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($trips as $t)
-                    @php
-                        $pax = (int) ($t['reserved'] ?? 0);
-                        $cap = (int) ($t['capacity'] ?? 40);
-                        $paxRev = $pax * 150;
-                        $cItems = (int) ($t['cargo_count'] ?? 0);
-                        $cRev = $cItems * 25;
-                    @endphp
+                @forelse($tripRows as $t)
                     <tr>
                         <td><strong>{{ $t['departure'] }}</strong></td>
                         <td><strong>{{ $t['route'] }}</strong></td>
-                        <td>{{ $pax }} / {{ $cap }}</td>
-                        <td>₱{{ number_format($paxRev) }}</td>
-                        <td>{{ $cItems }} / 20</td>
-                        <td>₱{{ number_format($cRev) }}</td>
-                        <td><strong>₱{{ number_format($paxRev + $cRev) }}</strong></td>
-                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($t['op_status'] ?? $t['status']) }}">{{ $t['op_status'] ?? $t['status'] }}</span></td>
+                        <td>{{ $t['passengers'] }} / {{ $t['capacity'] }}</td>
+                        <td>₱{{ number_format($t['passenger_revenue']) }}</td>
+                        <td>{{ $t['cargo_items'] }} / 20</td>
+                        <td>₱{{ number_format($t['cargo_revenue']) }}</td>
+                        <td><strong>₱{{ number_format($t['gross_revenue']) }}</strong></td>
+                        <td><span class="badge {{ \App\Http\Controllers\Controller::badge($t['status']) }}">{{ $t['status'] }}</span></td>
                     </tr>
                 @empty
                     <tr>
@@ -112,7 +109,7 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="2">TOTAL ({{ count($trips) }} TRIPS)</td>
+                    <td colspan="2">TOTAL ({{ count($tripRows) }} TRIPS)</td>
                     <td>{{ $totalPassengers }} / {{ $totalSeatCap }} seats</td>
                     <td>₱{{ number_format($passengerRevenue) }}</td>
                     <td>{{ $totalCargoItems }} / {{ $totalCargoCapacity }} items</td>
@@ -130,7 +127,7 @@
     <div class="box-head">
         <div>
             <h2>Transactions list</h2>
-            <p class="subtitle">Recorded passenger seat bookings and cargo freight collections for MV Isla Norte.</p>
+            <p class="subtitle">Recorded passenger seat bookings and cargo freight collections for {{ $vesselName }}.</p>
         </div>
     </div>
 
@@ -198,13 +195,13 @@
 
 <section class="box cream">
     <h2>Trip completion &amp; capacity utilization today</h2>
-    <p class="subtitle">2 completed of 6 scheduled crossings · {{ $totalPassengers }} passengers &amp; {{ $totalCargoItems }} cargo items recorded</p>
+    <p class="subtitle">{{ $completedTripsCount }} completed of {{ count($tripRows) }} scheduled crossings · {{ $totalPassengers }} passengers &amp; {{ $totalCargoItems }} cargo items recorded</p>
     <div class="progress">
-        <span style="width: 58.3%"></span>
+        <span style="width: {{ $utilPct }}%"></span>
     </div>
     <div class="progress-text">
-        <strong>58.3% seat capacity utilized</strong>
-        <span>₱{{ number_format($grossRevenue) }} total gross revenue · Example data</span>
+        <strong>{{ $utilPct }}% seat capacity utilized</strong>
+        <span>₱{{ number_format($grossRevenue) }} total gross revenue · Live database summary</span>
     </div>
 </section>
 @endsection

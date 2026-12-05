@@ -1,9 +1,12 @@
 /* ---------- login / register ---------- */
 .auth-body {
     font-family: "Poppins", sans-serif;
+    background: var(--page);
 }
 .auth-header {
-    background: var(--cream);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
 }
 .auth-header-inner {
     max-width: 1240px;
@@ -19,6 +22,13 @@
     font-size: 0.9rem;
     font-weight: 500;
 }
+.auth-nav a {
+    color: var(--muted);
+    transition: color 0.16s ease;
+}
+.auth-nav a:hover {
+    color: var(--blue);
+}
 .auth-wrap {
     max-width: 1240px;
     margin: 0 auto;
@@ -28,17 +38,20 @@
     gap: 56px;
 }
 .auth-side {
-    background: var(--navy);
-    color: #fff;
-    border-radius: 26px;
+    background: var(--hero-gradient);
+    color: var(--white);
+    border-radius: 10px;
     padding: 40px 36px;
     display: flex;
     flex-direction: column;
     min-height: 640px;
+    box-shadow: 0 20px 44px rgba(11, 34, 57, 0.18);
 }
 .auth-brand {
     font-size: 0.75rem;
     font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #7ce0d6;
 }
 .auth-side h1 {
     font-size: 2.3rem;
@@ -47,7 +60,7 @@
     margin: 60px 0 36px;
 }
 .auth-text {
-    color: #dbe5ee;
+    color: #d3e3f0;
     font-weight: 300;
     font-size: 1.05rem;
 }
@@ -59,20 +72,25 @@
 }
 .auth-steps span {
     margin-right: 8px;
+    color: #7ce0d6;
+    font-weight: 700;
 }
 .auth-foot {
     margin-top: auto;
-    color: #dbe5ee;
+    color: #d3e3f0;
     font-weight: 300;
 }
 .auth-card {
-    background: #fff;
-    border-radius: 26px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 10px;
     padding: 44px 40px;
+    box-shadow: var(--shadow-md);
 }
 .auth-card h2 {
     font-size: 2rem;
     font-weight: 600;
+    color: var(--navy);
 }
 .auth-card .muted {
     margin: 4px 0 18px;
@@ -82,14 +100,16 @@
     font-size: 0.85rem;
     font-weight: 600;
     margin-bottom: 8px;
+    color: var(--navy);
 }
 .role-tabs {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     gap: 8px;
     background: var(--cream);
+    border: 1px solid var(--line);
     padding: 4px;
-    border-radius: 12px;
+    border-radius: 10px;
     margin-bottom: 22px;
 }
 .role-tabs button {
@@ -98,11 +118,17 @@
     padding: 11px;
     border-radius: 10px;
     font-weight: 600;
-    color: #5b6b7d;
+    color: var(--muted);
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.role-tabs button:hover:not(.active) {
+    background: #e1ecf5;
+    color: var(--navy);
 }
 .role-tabs button.active {
     background: var(--blue);
-    color: #fff;
+    color: var(--white);
+    box-shadow: 0 4px 10px rgba(22, 91, 140, 0.24);
 }
 .auth-grid {
     display: grid;
@@ -118,7 +144,7 @@
 .auth-grid-3 .auth-field {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
 }
 .auth-grid-3 .auth-field label {
     font-size: 0.76rem;
@@ -141,12 +167,64 @@
     font-size: 0.85rem;
     font-weight: 600;
     margin-bottom: 6px;
+    color: var(--navy);
 }
 .auth-field input {
     width: 100%;
     padding: 13px 14px;
-    border: 1px solid #c3d0df;
+    border: 1px solid var(--line-strong);
     border-radius: 10px;
+    background: #fcfdfe;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.auth-field input:hover {
+    border-color: #9cb6cf;
+}
+.auth-field input:focus {
+    border-color: var(--blue);
+    background: var(--white);
+    box-shadow: 0 0 0 3px var(--ring);
+    outline: none;
+}
+.auth-card .alert.error-box {
+    border: 1px solid var(--red-border);
+}
+.error-box-title {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+.error-box-list {
+    list-style: disc;
+    padding-left: 18px;
+    display: grid;
+    gap: 3px;
+    font-size: 0.86rem;
+}
+.auth-field input.is-invalid {
+    border-color: var(--red);
+    background: #fff8f8;
+}
+.auth-field input.is-invalid:focus {
+    outline: 2px solid rgba(185, 28, 28, 0.2);
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.16);
+}
+.field-error {
+    display: block;
+    color: var(--red);
+    font-size: 0.78rem;
+    font-weight: 500;
+    margin-top: 5px;
+    line-height: 1.35;
+}
+.field-error:empty {
+    display: none;
+}
+.doc-reselect-note {
+    margin: -4px 0 12px;
+    font-size: 0.78rem;
+    color: var(--amber);
 }
 .forgot {
     display: block;
@@ -154,6 +232,12 @@
     width: 70%;
     margin: -4px 0 20px auto;
     font-size: 0.85rem;
+    color: var(--blue);
+    font-weight: 500;
+    transition: color 0.15s ease;
+}
+.forgot:hover {
+    color: var(--teal);
 }
 .small-note {
     font-size: 0.85rem;
@@ -161,7 +245,7 @@
 }
 .auth-card .btn-block {
     padding: 14px;
-    border-radius: 8px;
+    border-radius: 10px;
 }
 .switch-link {
     margin-top: 34px;
@@ -170,12 +254,18 @@
 .switch-link a {
     margin-left: 6px;
     text-decoration: underline;
+    color: var(--blue);
+    transition: color 0.15s ease;
+}
+.switch-link a:hover {
+    color: var(--teal);
 }
 .demo-box {
     margin-top: 30px;
     padding: 14px 16px;
     background: var(--cream);
-    border-radius: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
     font-size: 0.8rem;
     display: grid;
     gap: 2px;
@@ -226,7 +316,7 @@
     }
     .auth-card {
         padding: 24px 18px;
-        border-radius: 20px;
+        border-radius: 10px;
     }
     .auth-card h2 {
         font-size: 1.6rem;

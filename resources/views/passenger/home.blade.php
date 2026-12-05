@@ -38,7 +38,7 @@
             </label>
             <label class="booking-field">
                 <span>DATE OF TRAVEL</span>
-                <input type="date" name="date" value="2026-09-26">
+                <input type="date" name="date" value="{{ date('Y-m-d') }}">
             </label>
             <label class="booking-field">
                 <span>PASSENGERS</span>

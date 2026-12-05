@@ -20,13 +20,13 @@ class RoleMiddleware
             && ! ($loggedInUser->approved && $loggedInUser->application_status === 'Approved');
 
         if (! $loggedInUser || $operatorNoLongerApproved || ! $loggedInUser->hasRoleAbility($loggedInUser->role)) {
-            $request->session()->forget('user');
+            Controller::clearPortalSession($request);
 
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Unauthenticated or missing Sanctum role ability.'], 401);
             }
 
-            return redirect()->route('login');
+            return redirect()->guest(route('login'));
         }
 
         $existingSessionUser = $request->session()->get('user', []);
@@ -51,6 +51,10 @@ class RoleMiddleware
         $request->session()->put('user', $refreshedUser);
 
         if ($loggedInUser->role !== $requiredRole || ! $loggedInUser->hasRoleAbility($requiredRole)) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Forbidden: insufficient role ability.'], 403);
+            }
+
             return redirect(Controller::homeFor($loggedInUser->role));
         }
 

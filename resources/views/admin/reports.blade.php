@@ -86,14 +86,21 @@
     </div>
 </section>
 
+@php
+    $completedRatioParts = explode('/', (string) ($report['Trips completed'] ?? '0 / 0'));
+    $completedCountForBar = isset($completedTrips) ? (int) $completedTrips : (int) trim($completedRatioParts[0] ?? '0');
+    $totalTripsForBar = isset($totalTripsCount) ? (int) $totalTripsCount : (int) trim($completedRatioParts[1] ?? '0');
+    $completionPct = $totalTripsForBar > 0 ? round(min(100, ($completedCountForBar / $totalTripsForBar) * 100), 1) : 0;
+@endphp
+
 <section class="box cream">
     <h2>Trip completion today</h2>
     <p class="subtitle">{{ $report['Trips completed'] ?? '0 / 0' }} scheduled crossings completed</p>
     <div class="progress">
-        <span style="width: {{ $totalTrips > 0 ? '100%' : '0%' }}"></span>
+        <span style="width: {{ $completionPct }}%"></span>
     </div>
     <div class="progress-text">
-        <strong>{{ $totalTrips }} completed</strong>
+        <strong>{{ $completionPct }}% completed ({{ $completedCountForBar }} of {{ $totalTripsForBar }})</strong>
         <span>Network summary</span>
     </div>
 </section>

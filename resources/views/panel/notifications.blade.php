@@ -22,7 +22,7 @@
         <p class="subtitle">
             {{ $isAdmin
                 ? 'Operator applications, route approval requests, vessel status alerts, and daily reports. Click any notification to navigate to its module.'
-                : 'Seat availability updates, waiting list alerts, and cargo registrations for MV Isla Norte. Click any notification to open its module.' }}
+                : 'Seat availability updates, waiting list alerts, and cargo registrations for '.($user['lantsa'] ?? 'your vessel').'. Click any notification to open its module.' }}
         </p>
     </div>
 
@@ -96,20 +96,28 @@
                                 <strong>{{ $notif['notification'] }}</strong>
                             </a>
                         </td>
-                        <td><span class="badge blue">{{ $notif['type'] }}</span></td>
+                        <td><span class="badge plain grey">{{ $notif['type'] }}</span></td>
                         <td>
-                            <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}">{{ $notif['status'] }}</span>
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($notif['status']) }}" data-status-badge>{{ $notif['status'] }}</span>
                         </td>
                         <td>
                             <div class="action-group">
-                                <a href="{{ $notif['url'] }}" class="btn btn-blue btn-sm">
-                                    {{ $notif['action_label'] }} @include('partials.icon', ['name' => 'arrow-right'])
-                                </a>
                                 @if($notif['status'] === 'Unread')
+                                    <form method="POST" action="{{ $isAdmin ? route('admin.notifications.read', $notif['id']) : route('operator.notifications.read', $notif['id']) }}" class="notif-read-nav-form">
+                                        @csrf
+                                        <input type="hidden" name="next" value="{{ $notif['url'] }}">
+                                        <button type="submit" class="btn btn-blue btn-sm">
+                                            {{ $notif['action_label'] }} @include('partials.icon', ['name' => 'arrow-right'])
+                                        </button>
+                                    </form>
                                     <form method="POST" action="{{ $isAdmin ? route('admin.notifications.read', $notif['id']) : route('operator.notifications.read', $notif['id']) }}">
                                         @csrf
                                         <button type="submit" class="btn btn-outline btn-sm">Mark read</button>
                                     </form>
+                                @else
+                                    <a href="{{ $notif['url'] }}" class="btn btn-blue btn-sm">
+                                        {{ $notif['action_label'] }} @include('partials.icon', ['name' => 'arrow-right'])
+                                    </a>
                                 @endif
                             </div>
                         </td>

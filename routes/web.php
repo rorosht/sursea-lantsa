@@ -35,6 +35,7 @@ Route::middleware('role:passenger')->group(function () {
 
     Route::get('/cargo/{trip}', [PassengerController::class, 'cargoForm'])->name('cargo.form');
     Route::post('/cargo/{trip}', [PassengerController::class, 'cargoStore'])->name('cargo.store');
+    Route::post('/cargo-cancel', [PassengerController::class, 'cargoCancel'])->name('cargo.cancel');
 
     // Passenger Notifications
     Route::get('/notifications', [PassengerController::class, 'notifications'])->name('passenger.notifications');
@@ -70,6 +71,7 @@ Route::middleware('role:operator')->prefix('operator')->name('operator.')->group
     Route::post('/waiting-list/{ref}/delete', [OperatorController::class, 'waitlistDelete'])->name('waitlist.delete');
 
     // Check-in & Manifest actions
+    Route::get('/check-in/lookup', [OperatorController::class, 'checkinLookup'])->name('checkin.lookup');
     Route::post('/check-in/verify', [OperatorController::class, 'checkinVerify'])->name('checkin.verify');
     Route::post('/check-in/{ref}/delete', [OperatorController::class, 'checkinDelete'])->name('checkin.delete');
     Route::get('/manifest/export', [OperatorController::class, 'manifestExport'])->name('manifest.export');
@@ -152,6 +154,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     // Passenger Manifest actions
     Route::get('/passenger-manifest/export', [AdminController::class, 'manifestExport'])->name('manifest.export');
     Route::post('/passenger-manifest', [AdminController::class, 'manifestStore'])->name('manifest.store');
+    Route::get('/passenger-manifest/lookup', [AdminController::class, 'manifestLookup'])->name('manifest.lookup');
     Route::post('/passenger-manifest/verify', [AdminController::class, 'manifestVerify'])->name('manifest.verify');
     Route::post('/passenger-manifest/{ref}/status', [AdminController::class, 'manifestStatus'])->name('manifest.status');
     Route::post('/passenger-manifest/{ref}/delete', [AdminController::class, 'manifestDelete'])->name('manifest.delete');

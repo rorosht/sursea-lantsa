@@ -31,7 +31,7 @@
     </div>
     <div class="stat-card">
         <div class="stat-top"><p class="stat-label">Active Lantsas</p>@include('partials.icon', ['name' => 'ship'])</div>
-        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
+        <p class="stat-number">{{ count(array_filter(\App\Http\Controllers\Controller::lantsaRecords(), fn ($v) => ($v['status'] ?? '') === 'Active')) }}</p>
         <p class="stat-note">Registered vessels</p>
     </div>
     <div class="stat-card">

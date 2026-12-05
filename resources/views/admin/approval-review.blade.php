@@ -79,15 +79,15 @@
             <p class="subtitle">Confirm the required checks before making a decision.</p>
 
             <label class="check-line">
-                <input type="checkbox" name="checks[]" value="business" checked>
+                <input type="checkbox" name="checks[]" value="business" @checked($app['status'] === 'Approved')>
                 Business details confirmed
             </label>
             <label class="check-line">
-                <input type="checkbox" name="checks[]" value="identity" checked>
+                <input type="checkbox" name="checks[]" value="identity" @checked($app['status'] === 'Approved')>
                 Operator identity verified
             </label>
             <label class="check-line">
-                <input type="checkbox" name="checks[]" value="vessel" checked>
+                <input type="checkbox" name="checks[]" value="vessel" @checked($app['status'] === 'Approved')>
                 Vessel PDF documents verified
             </label>
 

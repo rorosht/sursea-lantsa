@@ -5,9 +5,11 @@
 
 @section('content')
 @php
+    $activeManifests = array_filter($manifests, fn ($m) => ($m['status'] ?? '') !== 'Cancelled');
     $checkedInCount = count(array_filter($manifests, fn ($m) => $m['status'] === 'Checked in'));
     $reservedCount = count(array_filter($manifests, fn ($m) => $m['status'] === 'Reserved'));
     $waitingCount = count(array_filter($manifests, fn ($m) => $m['status'] === 'Waiting'));
+    $totalActivePax = array_sum(array_column($activeManifests, 'passengers'));
 @endphp
 
 <div class="page-head">
@@ -57,7 +59,7 @@
             <p class="stat-label">Total passengers</p>
             @include('partials.icon', ['name' => 'users'])
         </div>
-        <p class="stat-number">{{ array_sum(array_column($manifests, 'passengers')) }}</p>
+        <p class="stat-number">{{ $totalActivePax }}</p>
         <p class="stat-note">Across today’s crossings</p>
     </div>
 </div>
@@ -65,12 +67,13 @@
 {{-- QR Ticket Scanner for Passengers, Waiting List Passengers, and Cargo --}}
 @include('partials.qr-scanner-box', [
     'verifyAction' => route('admin.manifest.verify'),
+    'lookupUrl' => route('admin.manifest.lookup'),
     'scannerTitle' => 'QR Ticket Scanner (Passengers, Waiting List & Cargo)',
     'scannerSubtitle' => 'Scan or upload a digital QR ticket for reserved passengers, waiting list passengers, or cargo shipments at Surigao Port.'
 ])
 
 {{-- Add walk-in / manual passenger entry form box --}}
-<section class="box hidden" id="addManifestBox">
+<section class="box {{ $errors->any() && old('_form') === 'admin_add_manifest' ? '' : 'hidden' }}" id="addManifestBox">
     <div class="box-head">
         <div>
             <h2>Add passenger to manifest</h2>
@@ -81,38 +84,68 @@
 
     <form method="POST" action="{{ route('admin.manifest.store') }}">
         @csrf
+        <input type="hidden" name="_form" value="admin_add_manifest">
         <div class="form-two">
             <div class="form-field">
                 <label for="name">Passenger full name</label>
-                <input type="text" id="name" name="name" placeholder="e.g. Juan Dela Cruz" required>
+                <input type="text" id="name" name="name" value="{{ old('name') }}" placeholder="e.g. Juan Dela Cruz" required>
             </div>
             <div class="form-field">
                 <label for="contact">Contact number</label>
-                <input type="text" id="contact" name="contact" placeholder="e.g. 09171234567" required>
+                <input type="tel" id="contact" name="contact" value="{{ old('contact') }}" placeholder="e.g. 09171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
             </div>
         </div>
+
+        @php
+            $manifestVessels = [];
+            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
+                if (($v['status'] ?? '') === 'Active' && ! in_array($v['lantsa'], $manifestVessels, true)) {
+                    $manifestVessels[] = $v['lantsa'];
+                }
+            }
+            if (empty($manifestVessels)) {
+                $manifestVessels = ['MV Isla Norte', 'MV Marajaw', 'M/B Nonoc Express', 'M/B Alona Waves', 'M/B Island Voyager'];
+            }
+
+            $manifestRoutes = [];
+            foreach (\App\Http\Controllers\Controller::tripScheduleRecords() as $t) {
+                if (! empty($t['route']) && ! in_array($t['route'], $manifestRoutes, true)) {
+                    $manifestRoutes[] = $t['route'];
+                }
+            }
+            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
+                if (! empty($v['route']) && ! in_array($v['route'], $manifestRoutes, true)) {
+                    $manifestRoutes[] = $v['route'];
+                }
+            }
+            if (empty($manifestRoutes)) {
+                $manifestRoutes = [
+                    'Surigao City → Dinagat',
+                    'Dinagat → Surigao City',
+                    'Surigao City → Cabungaan',
+                    'Surigao City → Cagdianao',
+                    'Surigao City → Del Carmen',
+                    'Libjo → Surigao City',
+                    'San Jose → Surigao City',
+                ];
+            }
+        @endphp
 
         <div class="form-two">
             <div class="form-field">
                 <label for="route">Crossing route</label>
                 <select id="route" name="route" class="input-select" style="width: 100%;" required>
-                    <option value="Surigao City → Dinagat">Surigao City → Dinagat</option>
-                    <option value="Dinagat → Surigao City">Dinagat → Surigao City</option>
-                    <option value="Surigao City → Cabungaan">Surigao City → Cabungaan</option>
-                    <option value="Surigao City → Cagdianao">Surigao City → Cagdianao</option>
-                    <option value="Surigao City → Del Carmen">Surigao City → Del Carmen</option>
-                    <option value="Libjo → Surigao City">Libjo → Surigao City</option>
-                    <option value="San Jose → Surigao City">San Jose → Surigao City</option>
+                    @foreach($manifestRoutes as $routeOpt)
+                        <option value="{{ $routeOpt }}" @selected(old('route') === $routeOpt)>{{ $routeOpt }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="form-field">
                 <label for="lantsa">Assigned lantsa</label>
                 <select id="lantsa" name="lantsa" class="input-select" style="width: 100%;" required>
-                    <option value="MV Isla Norte">MV Isla Norte</option>
-                    <option value="MV Marajaw">MV Marajaw</option>
-                    <option value="M/B Nonoc Express">M/B Nonoc Express</option>
-                    <option value="M/B Alona Waves">M/B Alona Waves</option>
-                    <option value="M/B Island Voyager">M/B Island Voyager</option>
+                    @foreach($manifestVessels as $vesselOpt)
+                        <option value="{{ $vesselOpt }}" @selected(old('lantsa') === $vesselOpt)>{{ $vesselOpt }}</option>
+                    @endforeach
                 </select>
             </div>
         </div>
@@ -120,14 +153,14 @@
         <div class="form-two">
             <div class="form-field">
                 <label for="passengers">Number of passengers</label>
-                <input type="number" id="passengers" name="passengers" min="1" max="20" value="1" required>
+                <input type="number" id="passengers" name="passengers" min="1" max="20" value="{{ old('passengers', 1) }}" required>
             </div>
             <div class="form-field">
                 <label for="status">Boarding status</label>
                 <select id="status" name="status" class="input-select" style="width: 100%;" required>
-                    <option value="Checked in">Checked in</option>
-                    <option value="Reserved">Reserved</option>
-                    <option value="Waiting">Waiting</option>
+                    <option value="Checked in" @selected(old('status', 'Checked in') === 'Checked in')>Checked in</option>
+                    <option value="Reserved" @selected(old('status') === 'Reserved')>Reserved</option>
+                    <option value="Waiting" @selected(old('status') === 'Waiting')>Waiting</option>
                 </select>
             </div>
         </div>
@@ -152,19 +185,20 @@
             <option value="Reserved">Reserved</option>
             <option value="Waiting">Waiting</option>
             <option value="Moved to seat">Moved to seat</option>
+            <option value="Cancelled">Cancelled</option>
         </select>
         <a href="{{ route('admin.manifest.export') }}" class="input-select export-link">Export list</a>
     </div>
 
     <div class="table-wrap">
-        <table class="data" id="filterTable">
+        <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
                     <th>Route</th>
                     <th>Lantsa</th>
-                    <th>Passengers</th>
+                    <th class="manifest-num-cell">Passengers</th>
                     <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -172,36 +206,53 @@
             </thead>
             <tbody>
                 @forelse($manifests as $row)
+                    @php
+                        $paxCargoLabels = [];
+                        if (($row['cargo_qty'] ?? 0) > 0) {
+                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
+                                $trimmedCargoLabel = trim($rawCargoLabel);
+                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
+                                    $paxCargoLabels[] = $trimmedCargoLabel;
+                                }
+                            }
+                            if (empty($paxCargoLabels)) {
+                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
+                            }
+                        }
+                    @endphp
                     <tr>
-                        <td><strong>{{ $row['ref'] }}</strong></td>
-                        <td>
+                        <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
+                        <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
-                            <br>
                             <small class="muted">{{ $row['contact'] }}</small>
                         </td>
-                        <td>
+                        <td class="manifest-route-cell">
                             <strong>{{ $row['route'] }}</strong>
                             <br>
                             <small class="muted">{{ $row['departure'] }} · {{ $row['date'] }}</small>
                         </td>
                         <td>{{ $row['lantsa'] }}</td>
-                        <td>
+                        <td class="manifest-num-cell">
                             <strong>{{ $row['passengers'] }}</strong>
                             <br><small class="muted">₱{{ $row['total'] }}</small>
                         </td>
-                        <td>
-                            @if(($row['cargo_qty'] ?? 0) > 0)
-                                <span class="badge blue">{{ $row['cargo_desc'] ?? ($row['cargo_qty'].' items') }}</span>
+                        <td class="manifest-cargo-cell">
+                            @if(count($paxCargoLabels) > 0)
+                                <div class="cargo-items-list">
+                                    @foreach($paxCargoLabels as $cargoLabel)
+                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
+                                    @endforeach
+                                </div>
                             @else
                                 <span class="muted">None</span>
                             @endif
                         </td>
-                        <td>
-                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
+                        <td class="manifest-status-cell">
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
                         </td>
-                        <td>
+                        <td class="manifest-action-cell">
                             <div class="action-group">
-                                @if($row['status'] === 'Reserved')
+                                @if(in_array($row['status'], ['Reserved', 'Moved to seat'], true))
                                     <form method="POST" action="{{ route('admin.manifest.status', $row['ref']) }}">
                                         @csrf
                                         <input type="hidden" name="status" value="Checked in">
@@ -227,6 +278,7 @@
                                     data-lantsa="{{ $row['lantsa'] }}"
                                     data-contact="{{ $row['contact'] }}"
                                     data-total="{{ $row['total'] }}"
+                                    data-status="{{ $row['status'] }}"
                                 >Ticket</button>
 
                                 <form method="POST" action="{{ route('admin.manifest.delete', $row['ref']) }}" onsubmit="return confirm('Delete this manifest record?');">

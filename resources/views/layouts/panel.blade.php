@@ -103,16 +103,39 @@
                             <span class="badge {{ $unreadCount > 0 ? 'amber' : 'grey' }}">{{ $unreadCount }} unread</span>
                         </div>
                         <div class="notif-dropdown-list">
-                            @foreach(array_slice($notifs, 0, 4) as $nf)
-                                <a href="{{ $nf['url'] }}" class="notif-dropdown-item {{ $nf['status'] === 'Unread' ? 'unread' : '' }}">
-                                    <div class="notif-dropdown-top">
-                                        <span class="badge {{ \App\Http\Controllers\Controller::badge($nf['status']) }}">{{ $nf['type'] }}</span>
-                                        <small>{{ $nf['received'] }}</small>
-                                    </div>
-                                    <p>{{ $nf['notification'] }}</p>
-                                    <span class="notif-dropdown-cta">{{ $nf['action_label'] }} →</span>
-                                </a>
-                            @endforeach
+                            @forelse(array_slice($notifs, 0, 4) as $nf)
+                                @if($nf['status'] === 'Unread')
+                                    <form method="POST" action="{{ $isAdmin ? route('admin.notifications.read', $nf['id']) : route('operator.notifications.read', $nf['id']) }}" class="notif-drop-form">
+                                        @csrf
+                                        <input type="hidden" name="next" value="{{ $nf['url'] }}">
+                                        <button type="submit" class="notif-dropdown-item unread">
+                                            <div class="notif-dropdown-top">
+                                                <div style="display:flex;align-items:center;gap:6px;">
+                                                    <span class="badge plain grey">{{ $nf['type'] }}</span>
+                                                    <span class="badge {{ \App\Http\Controllers\Controller::badge($nf['status']) }}">{{ $nf['status'] }}</span>
+                                                </div>
+                                                <small>{{ $nf['received'] }}</small>
+                                            </div>
+                                            <p>{{ $nf['notification'] }}</p>
+                                            <span class="notif-dropdown-cta">{{ $nf['action_label'] }} →</span>
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ $nf['url'] }}" class="notif-dropdown-item">
+                                        <div class="notif-dropdown-top">
+                                            <div style="display:flex;align-items:center;gap:6px;">
+                                                <span class="badge plain grey">{{ $nf['type'] }}</span>
+                                                <span class="badge {{ \App\Http\Controllers\Controller::badge($nf['status']) }}">{{ $nf['status'] }}</span>
+                                            </div>
+                                            <small>{{ $nf['received'] }}</small>
+                                        </div>
+                                        <p>{{ $nf['notification'] }}</p>
+                                        <span class="notif-dropdown-cta">{{ $nf['action_label'] }} →</span>
+                                    </a>
+                                @endif
+                            @empty
+                                <p class="menu-text" style="padding: 8px 4px;">No notifications yet.</p>
+                            @endforelse
                         </div>
                         <a href="{{ url($isAdmin ? 'admin/notifications' : 'operator/notifications') }}" class="btn btn-blue btn-sm btn-block" style="margin-top: 8px; text-align: center;">
                             Open all notifications
@@ -170,12 +193,20 @@
                 <div class="alert success">{{ session('status') }}</div>
             @endif
 
+            @if($errors->any())
+                <div class="alert error-box" role="alert">
+                    @foreach($errors->all() as $message)
+                        <div>{{ $message }}</div>
+                    @endforeach
+                </div>
+            @endif
+
             @yield('content')
         </main>
 
         @if($isAdmin)
             <footer class="mini-footer">
-                <span>© 2026 SURSEA · Surigao City Maritime Development · Example data</span>
+                <span>© 2026 SURSEA · Surigao City Maritime Development</span>
                 <span><a href="#">Privacy Policy</a> · <a href="#">Terms of Service</a></span>
             </footer>
         @else
@@ -184,7 +215,9 @@
     </div>
 </div>
 
+<script src="{{ asset('js/vendor/qrcode.js') }}?v={{ filemtime(public_path('js/vendor/qrcode.js')) }}"></script>
 <script src="{{ asset('js/common.js') }}?v={{ filemtime(public_path('js/common.js')) }}"></script>
+<script src="{{ asset('js/vendor/jsQR.js') }}?v={{ filemtime(public_path('js/vendor/jsQR.js')) }}"></script>
 <script src="{{ asset('js/panel.js') }}?v={{ filemtime(public_path('js/panel.js')) }}"></script>
 @if($isAdmin)
     <script src="{{ asset('js/admin.js') }}?v={{ filemtime(public_path('js/admin.js')) }}"></script>

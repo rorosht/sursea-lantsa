@@ -41,7 +41,6 @@
             <option value="Active">Active</option>
             <option value="Pending">Pending</option>
             <option value="Needs info">Needs info</option>
-            <option value="Approved">Approved</option>
             <option value="Rejected">Rejected</option>
         </select>
         <a href="{{ route('admin.operators.export') }}" class="input-select export-link">Export list</a>
@@ -65,7 +64,7 @@
                         <td>{{ $op['vessel'] }}</td>
                         <td>{{ $op['route'] }}</td>
                         <td>
-                            <span class="badge plain {{ \App\Http\Controllers\Controller::badge($op['status']) }}">{{ $op['status'] }}</span>
+                            <span class="badge plain {{ \App\Http\Controllers\Controller::badge($op['status']) }}" data-status-badge>{{ $op['status'] }}</span>
                         </td>
                         <td>
                             <a href="{{ $op['link'] }}" class="btn btn-outline btn-sm">

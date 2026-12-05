@@ -8,7 +8,7 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Passenger manifest</h1>
-        <p class="subtitle">The official passenger and baggage/cargo manifest of MV Isla Norte across today’s crossings.</p>
+        <p class="subtitle">The official passenger and baggage/cargo manifest of {{ session('user.lantsa', 'your vessel') }} across today’s crossings.</p>
     </div>
     <a href="{{ route('operator.manifest.export') }}" class="btn btn-blue">
         Export manifest @include('partials.icon', ['name' => 'download'])
@@ -16,8 +16,9 @@
 </div>
 
 @php
-    $totalPax = array_sum(array_column($manifests, 'passengers'));
-    $checkedInPax = array_sum(array_map(fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0, $manifests));
+    $activeManifests = array_filter($manifests, fn ($m) => ($m['status'] ?? '') !== 'Cancelled');
+    $totalPax = array_sum(array_column($activeManifests, 'passengers'));
+    $checkedInPax = array_sum(array_map(fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0, $activeManifests));
     $reservedPax = max(0, $totalPax - $checkedInPax);
 @endphp
 <div class="stat-grid cols-3">
@@ -58,19 +59,19 @@
             <option value="Reserved">Reserved</option>
             <option value="Waiting">Waiting</option>
             <option value="Moved to seat">Moved to seat</option>
+            <option value="Cancelled">Cancelled</option>
         </select>
         <a href="{{ route('operator.manifest.export') }}" class="input-select export-link">Export list</a>
     </div>
 
     <div class="table-wrap">
-        <table class="data" id="filterTable">
+        <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
-                    <th>Contact</th>
                     <th>Route</th>
-                    <th>Passengers</th>
+                    <th class="manifest-num-cell">Passengers</th>
                     <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -78,23 +79,48 @@
             </thead>
             <tbody>
                 @forelse($manifests as $row)
+                    @php
+                        $paxCargoLabels = [];
+                        if (($row['cargo_qty'] ?? 0) > 0) {
+                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
+                                $trimmedCargoLabel = trim($rawCargoLabel);
+                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
+                                    $paxCargoLabels[] = $trimmedCargoLabel;
+                                }
+                            }
+                            if (empty($paxCargoLabels)) {
+                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
+                            }
+                        }
+                    @endphp
                     <tr>
-                        <td><strong>{{ $row['ref'] }}</strong></td>
-                        <td><strong>{{ $row['name'] }}</strong></td>
-                        <td>{{ $row['contact'] }}</td>
-                        <td>{{ $row['route'] }}</td>
-                        <td><strong>{{ $row['passengers'] }}</strong></td>
-                        <td>
-                            @if(($row['cargo_qty'] ?? 0) > 0)
-                                <span class="badge blue">{{ $row['cargo_desc'] ?? ($row['cargo_qty'] . ' items') }}</span>
+                        <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $row['name'] }}</strong>
+                            <small class="muted">{{ $row['contact'] }}</small>
+                        </td>
+                        <td class="manifest-route-cell">
+                            <strong>{{ $row['route'] }}</strong>
+                            @if(!empty($row['departure']) || !empty($row['date']))
+                                <br><small class="muted">{{ $row['departure'] ?? '' }}@if(!empty($row['departure']) && !empty($row['date'])) · @endif{{ $row['date'] ?? '' }}</small>
+                            @endif
+                        </td>
+                        <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
+                        <td class="manifest-cargo-cell">
+                            @if(count($paxCargoLabels) > 0)
+                                <div class="cargo-items-list">
+                                    @foreach($paxCargoLabels as $cargoLabel)
+                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
+                                    @endforeach
+                                </div>
                             @else
                                 <span class="muted">None</span>
                             @endif
                         </td>
-                        <td>
-                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
+                        <td class="manifest-status-cell">
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
                         </td>
-                        <td>
+                        <td class="manifest-action-cell">
                             <div class="action-group">
                                 <button
                                     type="button"
@@ -108,13 +134,14 @@
                                     data-lantsa="{{ $row['lantsa'] }}"
                                     data-contact="{{ $row['contact'] }}"
                                     data-total="{{ $row['total'] }}"
+                                    data-status="{{ $row['status'] }}"
                                 >View ticket</button>
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No passengers on the manifest yet.</td>
+                        <td colspan="7" class="muted">No passengers on the manifest yet.</td>
                     </tr>
                 @endforelse
             </tbody>

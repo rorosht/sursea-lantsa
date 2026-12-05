@@ -8,15 +8,16 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Passenger &amp; ticket check-in</h1>
-        <p class="subtitle">Scan QR tickets for Passengers, Waiting List Passengers, and Cargo before boarding MV Isla Norte.</p>
+        <p class="subtitle">Scan QR tickets for Passengers, Waiting List Passengers, and Cargo before boarding {{ session('user.lantsa', 'your vessel') }}.</p>
     </div>
 </div>
 
 @php
     $checkedInCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') === 'Checked in'));
-    $pendingCheckinCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') !== 'Checked in'));
+    $pendingCheckinCount = count(array_filter($manifests, fn ($m) => ! in_array($m['status'] ?? '', ['Checked in', 'Cancelled'], true)));
     $nextTrip = \App\Http\Controllers\Controller::tripScheduleRecords(session('user')['lantsa'] ?? null)[0] ?? null;
 @endphp
+
 <div class="stat-grid cols-3">
     <div class="stat-card">
         <div class="stat-top">
@@ -46,6 +47,7 @@
 
 @include('partials.qr-scanner-box', [
     'verifyAction' => route('operator.checkin.verify'),
+    'lookupUrl' => route('operator.checkin.lookup'),
     'scannerTitle' => 'QR Ticket Scanner (Passengers, Waiting List & Cargo)',
     'scannerSubtitle' => 'Scan or upload a QR ticket for reserved passengers, waiting list passengers, or cargo shipments to verify and check in.'
 ])
@@ -61,18 +63,19 @@
             <option value="Reserved">Reserved</option>
             <option value="Waiting">Waiting</option>
             <option value="Moved to seat">Moved to seat</option>
+            <option value="Cancelled">Cancelled</option>
         </select>
         <a href="{{ route('operator.module', 'manifest') }}" class="input-select export-link">Full manifest</a>
     </div>
 
     <div class="table-wrap">
-        <table class="data" id="filterTable">
+        <table class="data manifest-table" id="filterTable">
             <thead>
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
                     <th>Route</th>
-                    <th>Passengers</th>
+                    <th class="manifest-num-cell">Passengers</th>
                     <th>Cargo</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -80,22 +83,45 @@
             </thead>
             <tbody>
                 @forelse($manifests as $row)
+                    @php
+                        $paxCargoLabels = [];
+                        if (($row['cargo_qty'] ?? 0) > 0) {
+                            foreach (explode(',', (string) ($row['cargo_desc'] ?? '')) as $rawCargoLabel) {
+                                $trimmedCargoLabel = trim($rawCargoLabel);
+                                if ($trimmedCargoLabel !== '' && strtolower($trimmedCargoLabel) !== 'none') {
+                                    $paxCargoLabels[] = $trimmedCargoLabel;
+                                }
+                            }
+                            if (empty($paxCargoLabels)) {
+                                $paxCargoLabels[] = $row['cargo_qty'].' item(s)';
+                            }
+                        }
+                    @endphp
                     <tr>
-                        <td><strong>{{ $row['ref'] }}</strong></td>
-                        <td>
+                        <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
+                        <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
-                            <br>
                             <small class="muted">{{ $row['contact'] }}</small>
                         </td>
-                        <td>{{ $row['route'] }}</td>
-                        <td><strong>{{ $row['passengers'] }}</strong></td>
-                        <td>{{ $row['cargo_desc'] ?? ($row['cargo_qty'] > 0 ? $row['cargo_qty'] . ' items' : 'None') }}</td>
-                        <td>
-                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}">{{ $row['status'] }}</span>
+                        <td class="manifest-route-cell">{{ $row['route'] }}</td>
+                        <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
+                        <td class="manifest-cargo-cell">
+                            @if(count($paxCargoLabels) > 0)
+                                <div class="cargo-items-list">
+                                    @foreach($paxCargoLabels as $cargoLabel)
+                                        <span class="cargo-item-chip">{{ $cargoLabel }}</span>
+                                    @endforeach
+                                </div>
+                            @else
+                                <span class="muted">None</span>
+                            @endif
                         </td>
-                        <td>
+                        <td class="manifest-status-cell">
+                            <span class="badge {{ \App\Http\Controllers\Controller::badge($row['status']) }}" data-status-badge>{{ $row['status'] }}</span>
+                        </td>
+                        <td class="manifest-action-cell">
                             <div class="action-group">
-                                @if($row['status'] !== 'Checked in')
+                                @if(! in_array($row['status'], ['Checked in', 'Cancelled'], true))
                                     <form method="POST" action="{{ route('operator.checkin.verify') }}">
                                         @csrf
                                         <input type="hidden" name="ref" value="{{ $row['ref'] }}">
@@ -116,6 +142,7 @@
                                     data-lantsa="{{ $row['lantsa'] }}"
                                     data-contact="{{ $row['contact'] }}"
                                     data-total="{{ $row['total'] }}"
+                                    data-status="{{ $row['status'] }}"
                                 >Ticket</button>
 
                                 <form method="POST" action="{{ route('operator.checkin.delete', $row['ref']) }}" onsubmit="return confirm('Delete this reservation check-in record?');">

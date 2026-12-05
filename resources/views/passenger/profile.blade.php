@@ -4,7 +4,13 @@
 
 @section('content')
 @php
-    $activeTab = request('tab', 'settings');
+    $activeTab = request('tab', session('active_tab', 'settings'));
+    if ($errors->has('current_password') || $errors->has('password')) {
+        $activeTab = 'security';
+    }
+    if (!in_array($activeTab, ['settings', 'transactions', 'activity', 'security'], true)) {
+        $activeTab = 'settings';
+    }
 @endphp
 
 <div class="container page">
@@ -25,6 +31,14 @@
     </div>
 
     {{-- Summary cards --}}
+    @if($errors->any())
+        <div class="alert error-box wide" role="alert">
+            @foreach($errors->all() as $message)
+                <div>{{ $message }}</div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="passenger-stat-row cols-4">
         <div class="passenger-stat-card">
             <span>Total Transactions</span>
@@ -33,7 +47,7 @@
         </div>
         <div class="passenger-stat-card">
             <span>Active Reservations</span>
-            <strong>{{ count(array_filter($transactions, fn ($t) => $t['type'] === 'passenger')) }}</strong>
+            <strong>{{ count(array_filter($transactions, fn ($t) => $t['type'] === 'passenger' && ! in_array($t['status'] ?? '', ['Cancelled', 'Completed'], true))) }}</strong>
             <small>Confirmed &amp; waitlisted trips</small>
         </div>
         <div class="passenger-stat-card">
@@ -75,27 +89,33 @@
                 <div class="profile-form-grid">
                     <div class="field">
                         <label for="prof_name">Full Name</label>
-                        <input type="text" id="prof_name" name="name" value="{{ old('name', $user['name']) }}" required>
+                        <input type="text" id="prof_name" name="name" value="{{ old('name', $user['name']) }}" class="{{ $errors->has('name') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('name'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="prof_username">Username</label>
-                        <input type="text" id="prof_username" name="username" value="{{ old('username', $user['username']) }}" required>
+                        <input type="text" id="prof_username" name="username" value="{{ old('username', $user['username']) }}" class="{{ $errors->has('username') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('username'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="prof_email">Email Address</label>
-                        <input type="email" id="prof_email" name="email" value="{{ old('email', $user['email']) }}" required>
+                        <input type="email" id="prof_email" name="email" value="{{ old('email', $user['email']) }}" class="{{ $errors->has('email') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('email'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="prof_contact">Mobile Contact Number</label>
-                        <input type="text" id="prof_contact" name="contact" value="{{ old('contact', $user['contact']) }}" required>
+                        <input type="tel" id="prof_contact" name="contact" value="{{ old('contact', $user['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" class="{{ $errors->has('contact') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('contact'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="prof_address">Home Municipality / Island</label>
-                        <input type="text" id="prof_address" name="address" value="{{ old('address', $user['address'] ?? 'Surigao City, Surigao del Norte') }}" required>
+                        <input type="text" id="prof_address" name="address" value="{{ old('address', $user['address'] ?? 'Surigao City, Surigao del Norte') }}" class="{{ $errors->has('address') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('address'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="prof_emergency">Emergency Contact Number</label>
-                        <input type="text" id="prof_emergency" name="emergency_contact" value="{{ old('emergency_contact', $user['emergency_contact'] ?? '09179998877') }}">
+                        <input type="tel" id="prof_emergency" name="emergency_contact" value="{{ old('emergency_contact', $user['emergency_contact'] ?? '') }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" class="{{ $errors->has('emergency_contact') ? 'is-invalid' : '' }}">
+                        <span class="field-error">@error('emergency_contact'){{ $message }}@enderror</span>
                     </div>
                 </div>
 
@@ -171,6 +191,7 @@
                                             data-receiver-contact="{{ $tx['receiver_contact'] ?? '09123123123' }}"
                                             data-items="{{ $tx['items'] ?? '' }}"
                                             data-qty="{{ $tx['qty'] ?? 1 }}"
+                                            data-status="{{ $tx['status'] ?? 'Reserved' }}"
                                         >View Ticket</button>
 
                                         <form method="POST" action="{{ route('passenger.transaction.delete', $tx['ref']) }}">
@@ -239,11 +260,13 @@
                 <div class="profile-form-grid">
                     <div class="field">
                         <label for="current_password">Current Password</label>
-                        <input type="password" id="current_password" name="current_password" placeholder="••••••••••••" required>
+                        <input type="password" id="current_password" name="current_password" class="{{ $errors->has('current_password') ? 'is-invalid' : '' }}" placeholder="••••••••••••" required>
+                        <span class="field-error">@error('current_password'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="new_password">New Password</label>
-                        <input type="password" id="new_password" name="password" placeholder="Minimum 6 characters" required>
+                        <input type="password" id="new_password" name="password" class="{{ $errors->has('password') ? 'is-invalid' : '' }}" placeholder="Minimum 6 characters" required>
+                        <span class="field-error">@error('password'){{ $message }}@enderror</span>
                     </div>
                     <div class="field">
                         <label for="new_password_confirmation">Confirm New Password</label>

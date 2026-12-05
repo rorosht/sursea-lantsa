@@ -36,14 +36,28 @@
 </div>
 
 {{-- Module Tabs for Settings --}}
+@php
+    $activeTab = request('tab', session('active_tab', 'workspace'));
+    $hasAccountErrors = $errors->has('name') || $errors->has('email') || $errors->has('password') || $errors->has('role') || old('_form') === 'admin_add_account';
+    $hasPasswordErrors = $errors->has('current_password') || $errors->has('new_password') || old('_form') === 'admin_password';
+    if ($hasAccountErrors) {
+        $activeTab = 'accounts';
+    } elseif ($hasPasswordErrors) {
+        $activeTab = 'password';
+    }
+    if (!in_array($activeTab, ['workspace', 'accounts', 'password'], true)) {
+        $activeTab = 'workspace';
+    }
+@endphp
+
 <div class="panel-module-tabs" role="tablist">
-    <button type="button" class="panel-tab active" data-panel-tab="settings-tab-workspace">Workspace &amp; Policies</button>
-    <button type="button" class="panel-tab" data-panel-tab="settings-tab-accounts">Account Management</button>
-    <button type="button" class="panel-tab" data-panel-tab="settings-tab-password">Password &amp; Security</button>
+    <button type="button" class="panel-tab @if($activeTab === 'workspace') active @endif" data-panel-tab="settings-tab-workspace">Workspace &amp; Policies</button>
+    <button type="button" class="panel-tab @if($activeTab === 'accounts') active @endif" data-panel-tab="settings-tab-accounts">Account Management</button>
+    <button type="button" class="panel-tab @if($activeTab === 'password') active @endif" data-panel-tab="settings-tab-password">Password &amp; Security</button>
 </div>
 
 {{-- Tab 1: Workspace & Policies --}}
-<div class="panel-tab-pane active" id="settings-tab-workspace">
+<div class="panel-tab-pane @if($activeTab === 'workspace') active @endif" id="settings-tab-workspace">
     <form method="POST" action="{{ route('admin.settings.save') }}">
         @csrf
         <div class="settings-grid">
@@ -103,7 +117,7 @@
 </div>
 
 {{-- Tab 2: Account Management --}}
-<div class="panel-tab-pane" id="settings-tab-accounts">
+<div class="panel-tab-pane @if($activeTab === 'accounts') active @endif" id="settings-tab-accounts">
     <section class="box">
         <div class="box-head">
             <div>
@@ -115,26 +129,27 @@
             </button>
         </div>
 
-        <div class="hidden" id="addAccountBox" style="margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line);">
+        <div class="{{ $hasAccountErrors ? '' : 'hidden' }}" id="addAccountBox" style="margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line);">
             <form method="POST" action="{{ route('admin.settings.account.store') }}">
                 @csrf
+                <input type="hidden" name="_form" value="admin_add_account">
                 <div class="form-two">
                     <div class="form-field">
                         <label for="acc_name">Full name / Business name</label>
-                        <input type="text" id="acc_name" name="name" placeholder="e.g. Port Officer Santos" required>
+                        <input type="text" id="acc_name" name="name" value="{{ old('name') }}" placeholder="e.g. Port Officer Santos" required>
                     </div>
                     <div class="form-field">
                         <label for="acc_email">Email address</label>
-                        <input type="email" id="acc_email" name="email" placeholder="e.g. officer@sursea.example" required>
+                        <input type="email" id="acc_email" name="email" value="{{ old('email') }}" placeholder="e.g. officer@sursea.example" required>
                     </div>
                 </div>
                 <div class="form-two">
                     <div class="form-field">
                         <label for="acc_role">Portal role</label>
                         <select id="acc_role" name="role" class="input-select" style="width: 100%;" required>
-                            <option value="Admin">Admin</option>
-                            <option value="Operator">Operator</option>
-                            <option value="Passenger">Passenger</option>
+                            <option value="Admin" @selected(old('role') === 'Admin')>Admin</option>
+                            <option value="Operator" @selected(old('role') === 'Operator')>Operator</option>
+                            <option value="Passenger" @selected(old('role') === 'Passenger')>Passenger</option>
                         </select>
                     </div>
                     <div class="form-field">
@@ -167,7 +182,7 @@
                             <td><span class="badge blue">{{ $acc['role'] }}</span></td>
                             <td><span class="badge {{ \App\Http\Controllers\Controller::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
                             <td>
-                                @if($acc['email'] !== 'admin@sursea.example')
+                                @if(empty($acc['is_special_admin']) && (int) ($acc['db_id'] ?? 0) !== (int) (session('user.id') ?? 0))
                                     <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">
                                         @csrf
                                         <button type="submit" class="btn btn-danger-outline btn-sm">
@@ -175,7 +190,7 @@
                                         </button>
                                     </form>
                                 @else
-                                    <span class="muted">Primary Admin</span>
+                                    <span class="muted">{{ ! empty($acc['is_special_admin']) ? 'Primary Admin' : 'Current User' }}</span>
                                 @endif
                             </td>
                         </tr>
@@ -187,7 +202,7 @@
 </div>
 
 {{-- Tab 3: Password & Security --}}
-<div class="panel-tab-pane" id="settings-tab-password">
+<div class="panel-tab-pane @if($activeTab === 'password') active @endif" id="settings-tab-password">
     <div class="settings-grid">
         <section class="box">
             <h2>Change administrator password</h2>
@@ -195,14 +210,17 @@
 
             <form method="POST" action="{{ route('admin.settings.password') }}">
                 @csrf
+                <input type="hidden" name="_form" value="admin_password">
                 <div class="form-field">
                     <label for="admin_current_password">Current password</label>
-                    <input type="password" id="admin_current_password" name="current_password" placeholder="Enter current password" required>
+                    <input type="password" id="admin_current_password" name="current_password" class="@error('current_password') is-invalid @enderror" placeholder="Enter current password" required>
+                    @error('current_password')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
                 <div class="form-two">
                     <div class="form-field">
                         <label for="admin_new_password">New password</label>
-                        <input type="password" id="admin_new_password" name="new_password" placeholder="At least 6 characters" minlength="6" required>
+                        <input type="password" id="admin_new_password" name="new_password" class="@error('new_password') is-invalid @enderror" placeholder="At least 6 characters" minlength="6" required>
+                        @error('new_password')<small class="field-error">{{ $message }}</small>@enderror
                     </div>
                     <div class="form-field">
                         <label for="admin_new_password_confirmation">Confirm new password</label>
