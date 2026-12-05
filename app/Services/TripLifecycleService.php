@@ -147,6 +147,22 @@ class TripLifecycleService
     }
 
     /**
+     * Derive the display label for remaining seats given capacity, reserved count, and status.
+     */
+    public static function resolveSeatsLeftLabel(int $capacity, int $reserved, string $status): string
+    {
+        if ($status === 'Not Available') {
+            return 'Not Available';
+        }
+        if ($capacity <= 0) {
+            return 'Cargo Only';
+        }
+        $remaining = max(0, $capacity - $reserved);
+
+        return $remaining === 0 ? 'Full' : $remaining.' left';
+    }
+
+    /**
      * Release active_for_user flags and cancel unboarded reservations / pending cargo
      * when a trip transitions to Completed, Cancelled, or is being deleted.
      */

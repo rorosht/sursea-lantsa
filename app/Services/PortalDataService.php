@@ -19,28 +19,17 @@ class PortalDataService
 {
     public static function managedAccounts(): array
     {
-        $accounts = [];
-
-        foreach (User::orderBy('id')->get() as $user) {
-            $accountStatus = 'Active';
-            if ($user->role === 'operator') {
-                $accountStatus = $user->application_status === 'Approved' ? 'Active' : $user->application_status;
-            }
-
-            $displayName = ($user->role === 'operator' && $user->business) ? $user->business : $user->name;
-
-            $accounts[] = [
-                'id' => 'ACC-'.$user->id,
-                'db_id' => $user->id,
-                'name' => $displayName,
-                'email' => $user->email,
-                'role' => ucfirst($user->role),
-                'status' => $accountStatus,
-                'is_special_admin' => $user->isSpecialAdmin(),
-            ];
-        }
-
-        return $accounts;
+        return User::orderBy('id')->get()->map(fn (User $user) => [
+            'id' => 'ACC-'.$user->id,
+            'db_id' => $user->id,
+            'name' => ($user->role === 'operator' && $user->business) ? $user->business : $user->name,
+            'email' => $user->email,
+            'role' => ucfirst($user->role),
+            'status' => $user->role === 'operator'
+                ? ($user->application_status === 'Approved' ? 'Active' : $user->application_status)
+                : 'Active',
+            'is_special_admin' => $user->isSpecialAdmin(),
+        ])->all();
     }
 
     public static function activePassengerTicket(string $ticketType): ?array
@@ -327,26 +316,11 @@ class PortalDataService
         $waitlist = self::waitlistRecords($vesselName);
         $tripList = TripLifecycleService::tripScheduleRecords($vesselName);
 
-        $reservedSeatCount = 0;
-        foreach ($manifestList as $manifestItem) {
-            if ($manifestItem['status'] !== 'Cancelled' && $manifestItem['status'] !== 'Waiting') {
-                $reservedSeatCount += (int) $manifestItem['passengers'];
-            }
-        }
-
-        $pendingCargoCount = 0;
-        foreach ($cargoList as $cargoItem) {
-            if ($cargoItem['status'] === 'Pending') {
-                $pendingCargoCount += (int) ($cargoItem['qty'] ?? 1);
-            }
-        }
-
-        $waitingPassengerCount = 0;
-        foreach ($waitlist as $waitlistItem) {
-            if ($waitlistItem['status'] === 'Waiting') {
-                $waitingPassengerCount += (int) ($waitlistItem['passengers'] ?? 1);
-            }
-        }
+        $reservedSeatCount = collect($manifestList)
+            ->reject(fn ($m) => in_array($m['status'], ['Cancelled', 'Waiting'], true))
+            ->sum('passengers');
+        $pendingCargoCount = collect($cargoList)->where('status', 'Pending')->sum(fn ($c) => (int) ($c['qty'] ?? 1));
+        $waitingPassengerCount = collect($waitlist)->where('status', 'Waiting')->sum(fn ($w) => (int) ($w['passengers'] ?? 1));
 
         return [
             ['Trips Today', (string) count($tripList), 'Scheduled crossings', 'calendar'],
@@ -359,23 +333,13 @@ class PortalDataService
     public static function operatorLiveTrips(): array
     {
         $vesselName = trim((string) (session('user')['lantsa'] ?? ''));
-        if ($vesselName === '') {
-            return [];
-        }
 
-        $liveTrips = [];
-        foreach (TripLifecycleService::tripScheduleRecords($vesselName) as $trip) {
-            $liveTrips[] = [
-                $trip['route'],
-                'Via '.$trip['port'],
-                $trip['departure'],
-                $trip['seats_left'],
-                $trip['op_status'],
-                $trip['id'],
-            ];
-        }
-
-        return $liveTrips;
+        return $vesselName === ''
+            ? []
+            : array_map(
+                fn ($trip) => [$trip['route'], 'Via '.$trip['port'], $trip['departure'], $trip['seats_left'], $trip['op_status'], $trip['id']],
+                TripLifecycleService::tripScheduleRecords($vesselName)
+            );
     }
 
     public static function operatorRoutes(bool $onlyActive = false): array
@@ -484,15 +448,7 @@ class PortalDataService
     {
         $normalizedRoute = TripLifecycleService::normalizeRouteLabel($routeRequest->route);
         $vesselCode = 'LR-'.$routeRequest->code;
-
-        $numericText = preg_replace('/[^0-9.]/', '', (string) $routeRequest->fare) ?? '';
-        $dotPos = strpos($numericText, '.');
-        if ($dotPos !== false) {
-            $numericText = substr($numericText, 0, $dotPos + 1).str_replace('.', '', substr($numericText, $dotPos + 1));
-        }
-        $parsedFare = ($numericText !== '' && is_numeric($numericText)) ? (int) round((float) $numericText) : 0;
-        $fare = $parsedFare > 0 ? $parsedFare : Controller::PASSENGER_FARE;
-
+        $fare = Controller::parseCurrencyInt((string) $routeRequest->fare, Controller::PASSENGER_FARE);
         $type = $routeRequest->type ?: 'Passenger & Cargo';
         $seats = $type === 'Cargo Only' ? 0 : ((int) $routeRequest->seats ?: 40);
         $cargoLimit = $type === 'Passenger Only' ? '0 items' : '50 items';
@@ -624,32 +580,20 @@ class PortalDataService
 
     public static function lantsaPreview(): array
     {
-        $previewList = [];
-        foreach (array_slice(self::lantsaRecords(), 0, 3) as $vessel) {
-            $previewList[] = [$vessel['lantsa'], $vessel['route'], $vessel['status']];
-        }
-
-        return $previewList;
+        return array_map(
+            fn ($v) => [$v['lantsa'], $v['route'], $v['status']],
+            array_slice(self::lantsaRecords(), 0, 3)
+        );
     }
 
     public static function dailyReport(): array
     {
         $allTrips = TripLifecycleService::tripScheduleRecords();
-        $completedTripCount = count(array_filter($allTrips, fn ($trip) => ($trip['status'] ?? '') === 'Completed'));
-
-        $checkedInPassengerCount = 0;
-        foreach (self::manifestRecords() as $manifest) {
-            if (($manifest['status'] ?? '') === 'Checked in') {
-                $checkedInPassengerCount += (int) ($manifest['passengers'] ?? 0);
-            }
-        }
-
-        $totalCargoCount = 0;
-        foreach (self::cargoRecords() as $cargo) {
-            if (! in_array($cargo['status'] ?? '', ['Cancelled', 'Failed'], true)) {
-                $totalCargoCount += (int) ($cargo['qty'] ?? 0);
-            }
-        }
+        $completedTripCount = collect($allTrips)->where('status', 'Completed')->count();
+        $checkedInPassengerCount = collect(self::manifestRecords())->where('status', 'Checked in')->sum('passengers');
+        $totalCargoCount = collect(self::cargoRecords())
+            ->reject(fn ($c) => in_array($c['status'] ?? '', ['Cancelled', 'Failed'], true))
+            ->sum('qty');
 
         return [
             'Trips completed' => $completedTripCount.' / '.count($allTrips),

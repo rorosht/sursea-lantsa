@@ -29,35 +29,30 @@ class OperatorController extends Controller
     }
     private function currentVessel(): string
     {
-        $sessionVessel = session('user.lantsa');
-        if ($sessionVessel !== null && $sessionVessel !== '') {
-            return (string) $sessionVessel;
-        }
-
-        $currentUser = self::currentUser();
-        if ($currentUser !== null && $currentUser->lantsa !== null) {
-            return (string) $currentUser->lantsa;
-        }
-
-        return '';
+        return (string) (session('user.lantsa') ?: (self::currentUser()?->lantsa ?? ''));
     }
 
-    private function extractDigitsAsInt(string $text, int $fallback): int
+    /**
+     * Normalize origin/destination or legacy route input into "Origin → Destination".
+     *
+     * @return array{route: ?string, error: ?string}
+     */
+    private function resolveRouteString(array $formData): array
     {
-        $numericText = preg_replace('/[^0-9.]/', '', $text) ?? '';
-        $dotPos = strpos($numericText, '.');
-        if ($dotPos !== false) {
-            $numericText = substr($numericText, 0, $dotPos + 1).str_replace('.', '', substr($numericText, $dotPos + 1));
-        }
+        $origin = trim((string) ($formData['origin'] ?? ''));
+        $destination = trim((string) ($formData['destination'] ?? ''));
 
-        if ($numericText !== '' && is_numeric($numericText)) {
-            $numericValue = (int) round((float) $numericText);
-            if ($numericValue > 0) {
-                return $numericValue;
+        if ($origin !== '' && $destination !== '') {
+            if (strcasecmp($origin, $destination) === 0) {
+                return ['route' => null, 'error' => 'Origin and destination must be different locations.'];
             }
+
+            return ['route' => $origin.' → '.$destination, 'error' => null];
         }
 
-        return $fallback;
+        [$parsedOrigin, $parsedDestination] = self::parseRouteEndpoints($formData['route'] ?? '', $formData['port'] ?? null);
+
+        return ['route' => $parsedOrigin.' → '.$parsedDestination, 'error' => null];
     }
 
     public function dashboard()
@@ -203,30 +198,20 @@ class OperatorController extends Controller
             'notes' => 'nullable|string|max:200',
         ]);
 
-        $origin = trim((string) ($formData['origin'] ?? ''));
-        $destination = trim((string) ($formData['destination'] ?? ''));
-
-        if ($origin !== '' && $destination !== '') {
-            if (strcasecmp($origin, $destination) === 0) {
-                return redirect()->route('operator.module', 'vessel-routes')
-                    ->withErrors(['destination' => 'Origin and destination must be different locations.'])
-                    ->withInput();
-            }
-            $normalizedRoute = $origin.' → '.$destination;
-        } else {
-            [$parsedOrigin, $parsedDestination] = self::parseRouteEndpoints($formData['route'] ?? '', $formData['port'] ?? null);
-            $normalizedRoute = $parsedOrigin.' → '.$parsedDestination;
+        $resolved = $this->resolveRouteString($formData);
+        if ($resolved['error'] !== null) {
+            return redirect()->route('operator.module', 'vessel-routes')
+                ->withErrors(['destination' => $resolved['error']])
+                ->withInput();
         }
+        $normalizedRoute = $resolved['route'];
 
         $loggedInUser = $request->session()->get('user', []);
         $businessName = $loggedInUser['business'] ?? 'Operator Business';
         $operatorName = $loggedInUser['name'] ?? 'Operator';
         $vesselName = $loggedInUser['lantsa'] ?? 'Lantsa';
 
-        $nextRequestNumber = RouteRequest::count() + 1;
-        do {
-            $requestCode = sprintf('RR-2026-%02d', $nextRequestNumber++);
-        } while (RouteRequest::where('code', $requestCode)->exists());
+        $requestCode = self::nextSequentialCode(RouteRequest::class, 'code', 'RR-2026-', RouteRequest::count() + 1, 2);
 
         $seatLimit = $formData['type'] === 'Cargo Only'
             ? 0
@@ -269,20 +254,13 @@ class OperatorController extends Controller
             'status' => 'required|in:Active,Not Available',
         ]);
 
-        $origin = trim((string) ($formData['origin'] ?? ''));
-        $destination = trim((string) ($formData['destination'] ?? ''));
-
-        if ($origin !== '' && $destination !== '') {
-            if (strcasecmp($origin, $destination) === 0) {
-                return redirect()->route('operator.module', 'vessel-routes')
-                    ->withErrors(['destination' => 'Origin and destination must be different locations.'])
-                    ->withInput();
-            }
-            $normalizedRoute = $origin.' → '.$destination;
-        } else {
-            [$parsedOrigin, $parsedDestination] = self::parseRouteEndpoints($formData['route'] ?? '', $formData['port'] ?? null);
-            $normalizedRoute = $parsedOrigin.' → '.$parsedDestination;
+        $resolved = $this->resolveRouteString($formData);
+        if ($resolved['error'] !== null) {
+            return redirect()->route('operator.module', 'vessel-routes')
+                ->withErrors(['destination' => $resolved['error']])
+                ->withInput();
         }
+        $normalizedRoute = $resolved['route'];
 
         $vesselName = $this->currentVessel();
         $routeRequest = RouteRequest::where('code', $formData['id'])
@@ -321,7 +299,7 @@ class OperatorController extends Controller
                         ->withErrors(['route' => 'This route has been suspended by the administrator and cannot be modified.']);
                 }
 
-                $numericFare = $this->extractDigitsAsInt((string) $formData['fare'], self::PASSENGER_FARE);
+                $numericFare = self::parseCurrencyInt((string) $formData['fare'], self::PASSENGER_FARE);
                 $lantsaRecord->update([
                     'route' => $normalizedRoute,
                     'port' => $formData['port'],
@@ -408,18 +386,9 @@ class OperatorController extends Controller
 
         $routeParts = explode('|', $formData['route']);
         $routeName = $routeParts[0];
-        $portName = 'Surigao City Port';
-        if (isset($routeParts[1])) {
-            $portName = $routeParts[1];
-        }
+        $portName = $routeParts[1] ?? 'Surigao City Port';
 
-        $matchedApprovedRoute = null;
-        foreach (self::operatorRoutes(true) as $approvedRoute) {
-            if ($approvedRoute['route'] === $routeName) {
-                $matchedApprovedRoute = $approvedRoute;
-                break;
-            }
-        }
+        $matchedApprovedRoute = collect(self::operatorRoutes(true))->firstWhere('route', $routeName);
         if ($matchedApprovedRoute === null) {
             return redirect()->route('operator.module', 'trip-schedule')
                 ->withErrors(['route' => 'Please select an active route that has been approved by the administrator.'])
@@ -429,34 +398,15 @@ class OperatorController extends Controller
         $isCargoOnlyRoute = ($matchedApprovedRoute['type'] ?? '') === 'Cargo Only';
         $seatCapacity = $isCargoOnlyRoute ? 0 : (int) ($formData['capacity'] ?? 40);
         $tripStatus = $formData['status'] ?? ($seatCapacity === 0 ? 'Cargo Only' : 'Available');
-
-        if ($seatCapacity === 0) {
-            $seatsLeftLabel = $tripStatus === 'Not Available' ? 'Not Available' : 'Cargo Only';
-            if (! in_array($tripStatus, self::CLOSED_TRIP_STATUSES, true) && $tripStatus !== 'Boarding') {
-                $tripStatus = 'Cargo Only';
-            }
-        } elseif ($tripStatus === 'Not Available') {
-            $seatsLeftLabel = 'Not Available';
-        } elseif ($tripStatus === 'Full') {
-            $seatsLeftLabel = 'Full';
-        } else {
-            $seatsLeftLabel = $seatCapacity.' left';
+        if ($seatCapacity === 0 && ! in_array($tripStatus, self::CLOSED_TRIP_STATUSES, true) && $tripStatus !== 'Boarding') {
+            $tripStatus = 'Cargo Only';
         }
+        $seatsLeftLabel = TripLifecycleService::resolveSeatsLeftLabel($seatCapacity, 0, $tripStatus);
 
         $loggedInUser = $request->session()->get('user', []);
-        $vesselName = 'Lantsa';
-        if (isset($loggedInUser['lantsa'])) {
-            $vesselName = $loggedInUser['lantsa'];
-        }
-        $businessName = 'Operator Business';
-        if (isset($loggedInUser['business'])) {
-            $businessName = $loggedInUser['business'];
-        }
-
-        $nextTripNumber = Trip::count() + 300;
-        do {
-            $tripCode = 'TS-'.$nextTripNumber++;
-        } while (Trip::where('code', $tripCode)->exists());
+        $vesselName = $loggedInUser['lantsa'] ?? 'Lantsa';
+        $businessName = $loggedInUser['business'] ?? 'Operator Business';
+        $tripCode = self::nextSequentialCode(Trip::class, 'code', 'TS-', Trip::count() + 300);
 
         $arrivalTime = ! empty($formData['arrival'])
             ? strtoupper(trim((string) $formData['arrival']))
@@ -625,18 +575,9 @@ class OperatorController extends Controller
                 ->withErrors(['trip' => 'Trip '.$tripCode.' could not be found for your vessel.']);
         }
 
-        $remainingSeats = max(0, (int) $trip->capacity - (int) $trip->reserved);
         $trip->status = $formData['status'];
         $trip->op_status = $formData['status'];
-        if ($formData['status'] === 'Not Available') {
-            $trip->seats_left = 'Not Available';
-        } elseif ((int) $trip->capacity === 0) {
-            $trip->seats_left = 'Cargo Only';
-        } elseif ($remainingSeats === 0) {
-            $trip->seats_left = 'Full';
-        } else {
-            $trip->seats_left = $remainingSeats.' left';
-        }
+        $trip->seats_left = TripLifecycleService::resolveSeatsLeftLabel((int) $trip->capacity, (int) $trip->reserved, $formData['status']);
         $trip->save();
 
         self::releaseManifestsForClosedTrip($trip);
@@ -872,14 +813,7 @@ class OperatorController extends Controller
                 ->withErrors(['waitlist' => 'Waiting list entry '.$referenceCode.' could not be found.']);
         }
 
-        if (self::manifestOccupiesSeats($manifest)) {
-            $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
-            self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
-        }
-        $manifest->delete();
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => 'Cancelled']);
+        self::deleteManifestRecord($manifest);
 
         return redirect()->route('operator.module', 'waiting-list')
             ->with('status', 'Waiting list entry '.$referenceCode.' removed.');
@@ -936,14 +870,7 @@ class OperatorController extends Controller
                 ->withErrors(['ref' => 'Reservation '.$referenceCode.' could not be found.']);
         }
 
-        if (self::manifestOccupiesSeats($manifest)) {
-            $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
-            self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
-        }
-        $manifest->delete();
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => 'Cancelled']);
+        self::deleteManifestRecord($manifest);
 
         return redirect()->route('operator.module', 'check-in')
             ->with('status', 'Reservation '.$referenceCode.' removed from check-in list.');
@@ -1197,24 +1124,7 @@ class OperatorController extends Controller
                 ->withErrors(['cargo' => 'Cancelled cargo '.$referenceCode.' cannot be updated.']);
         }
 
-        $oldActive = ! in_array($cargo->status, ['Cancelled', 'Failed'], true);
-        $newActive = ! in_array($formData['status'], ['Cancelled', 'Failed'], true);
-
-        $cargo->status = $formData['status'];
-        $cargo->save();
-
-        if ($oldActive !== $newActive) {
-            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
-            $cargoDelta = -((int) $cargo->qty);
-            if ($newActive) {
-                $cargoDelta = (int) $cargo->qty;
-            }
-            self::adjustTripCargoCount($trip, $cargoDelta);
-        }
-
-        PassengerTransaction::where('ref', $cargo->ref)
-            ->update(['status' => $formData['status']]);
-
+        self::updateCargoStatusRecord($cargo, $formData['status']);
         $this->recordActivity('Cargo', 'Updated cargo status to '.$formData['status'], $referenceCode);
 
         return redirect()->route('operator.module', 'cargo')
@@ -1232,14 +1142,7 @@ class OperatorController extends Controller
                 ->withErrors(['cargo' => 'Cargo '.$referenceCode.' could not be found for your vessel.']);
         }
 
-        if (! in_array($cargo->status, ['Cancelled', 'Failed'], true)) {
-            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
-            self::adjustTripCargoCount($trip, -((int) $cargo->qty));
-        }
-        $cargo->delete();
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => 'Cancelled']);
+        self::deleteCargoRecord($cargo);
 
         return redirect()->route('operator.module', 'cargo')
             ->with('status', 'Cargo '.$referenceCode.' deleted from cargo list.');

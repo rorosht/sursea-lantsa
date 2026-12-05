@@ -53,74 +53,33 @@ class AdminController extends Controller
 
     public function approvalShow(string $applicationId)
     {
-        $allApplications = self::applications();
-        if (! isset($allApplications[$applicationId])) {
-            abort(404);
-        }
-        $application = $allApplications[$applicationId];
-
-        $documents = [];
-        if (isset($application['documents'])) {
-            $documents = $application['documents'];
-        }
+        $application = self::applications()[$applicationId] ?? abort(404);
 
         return view('admin.approval-review', [
             'app' => $application,
-            'documents' => $documents,
+            'documents' => array_values($application['documents'] ?? []),
         ]);
     }
 
     public function approvalFiles(Request $request, string $applicationId, int $fileIndex = 0)
     {
-        $allApplications = self::applications();
-        if (! isset($allApplications[$applicationId])) {
-            abort(404);
-        }
-        $application = $allApplications[$applicationId];
-
-        $documents = [];
-        if (isset($application['documents']) && is_array($application['documents'])) {
-            foreach ($application['documents'] as $document) {
-                $documents[] = $document;
-            }
-        }
-
-        if ($fileIndex < 0 || $fileIndex >= count($documents)) {
-            $fileIndex = 0;
-        }
-
-        $activeDoc = null;
-        if (isset($documents[$fileIndex])) {
-            $activeDoc = $documents[$fileIndex];
-        }
+        $application = self::applications()[$applicationId] ?? abort(404);
+        $documents = array_values(is_array($application['documents'] ?? null) ? $application['documents'] : []);
+        $fileIndex = ($fileIndex >= 0 && $fileIndex < count($documents)) ? $fileIndex : 0;
 
         return view('admin.approval-file-view', [
             'app' => $application,
             'documents' => $documents,
             'activeIndex' => $fileIndex,
-            'activeDoc' => $activeDoc,
+            'activeDoc' => $documents[$fileIndex] ?? null,
         ]);
     }
 
     public function approvalFileStream(Request $request, string $applicationId, int $fileIndex = 0)
     {
-        $allApplications = self::applications();
-        if (! isset($allApplications[$applicationId])) {
-            abort(404);
-        }
-        $application = $allApplications[$applicationId];
-
-        $documents = [];
-        if (isset($application['documents']) && is_array($application['documents'])) {
-            foreach ($application['documents'] as $document) {
-                $documents[] = $document;
-            }
-        }
-
-        if (! isset($documents[$fileIndex])) {
-            abort(404);
-        }
-        $selectedDocument = $documents[$fileIndex];
+        $application = self::applications()[$applicationId] ?? abort(404);
+        $documents = array_values(is_array($application['documents'] ?? null) ? $application['documents'] : []);
+        $selectedDocument = $documents[$fileIndex] ?? abort(404);
 
         $relativePath = $selectedDocument['path'];
         if (Storage::disk('local')->exists($relativePath)) {
@@ -133,29 +92,18 @@ class AdminController extends Controller
             $pdfContents = file_get_contents($fullFilePath);
         }
 
-        $downloadFileName = 'operator-document.pdf';
-        if (isset($selectedDocument['name']) && $selectedDocument['name'] !== '') {
-            $downloadFileName = $selectedDocument['name'];
-        } elseif (isset($selectedDocument['filename']) && $selectedDocument['filename'] !== '') {
-            $downloadFileName = $selectedDocument['filename'];
-        }
-
-        $downloadFileName = preg_replace('/[^A-Za-z0-9._ -]/', '_', basename((string) $downloadFileName)) ?? 'operator-document.pdf';
-        if ($downloadFileName === '' || $downloadFileName === '.' || $downloadFileName === '..') {
+        $rawName = ($selectedDocument['name'] ?? '') ?: (($selectedDocument['filename'] ?? '') ?: 'operator-document.pdf');
+        $downloadFileName = preg_replace('/[^A-Za-z0-9._ -]/', '_', basename((string) $rawName)) ?? 'operator-document.pdf';
+        if (in_array($downloadFileName, ['', '.', '..'], true)) {
             $downloadFileName = 'operator-document.pdf';
         }
-        if (strlen($downloadFileName) < 4 || strtolower(substr($downloadFileName, -4)) !== '.pdf') {
+        if (! str_ends_with(strtolower($downloadFileName), '.pdf')) {
             $downloadFileName .= '.pdf';
-        }
-
-        $dispositionType = 'inline';
-        if ($request->boolean('download')) {
-            $dispositionType = 'attachment';
         }
 
         return response($pdfContents, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $dispositionType.'; filename="'.$downloadFileName.'"',
+            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$downloadFileName.'"',
         ]);
     }
 
@@ -434,20 +382,10 @@ class AdminController extends Controller
         }
 
         $roleName = strtolower($formData['role']);
-        $applicationId = null;
-        if ($roleName === 'operator') {
-            $nextOperatorNumber = User::where('role', 'operator')->count() + 1;
-            do {
-                $applicationId = sprintf('OP-2026-%03d', $nextOperatorNumber++);
-            } while (User::where('app_id', $applicationId)->exists());
-        }
-
-        $businessName = null;
-        $vesselName = null;
-        if ($roleName === 'operator') {
-            $businessName = $formData['name'];
-            $vesselName = 'Unassigned Vessel ('.$formData['name'].')';
-        }
+        $isOperator = $roleName === 'operator';
+        $applicationId = $isOperator
+            ? self::nextSequentialCode(User::class, 'app_id', 'OP-2026-', User::where('role', 'operator')->count() + 1, 3)
+            : null;
 
         User::create([
             'username' => $generatedUsername,
@@ -456,8 +394,8 @@ class AdminController extends Controller
             'password' => Hash::make($formData['password']),
             'role' => $roleName,
             'contact' => '',
-            'business' => $businessName,
-            'lantsa' => $vesselName,
+            'business' => $isOperator ? $formData['name'] : null,
+            'lantsa' => $isOperator ? 'Unassigned Vessel ('.$formData['name'].')' : null,
             'app_id' => $applicationId,
             'approved' => true,
             'application_status' => 'Approved',
@@ -639,25 +577,7 @@ class AdminController extends Controller
             'port' => 'nullable|string|max:100',
         ]);
 
-        $nextVesselNumber = Lantsa::count() + 10;
-        do {
-            $vesselCode = 'LR-'.$nextVesselNumber++;
-        } while (Lantsa::where('code', $vesselCode)->exists());
-
-        $portName = 'Surigao City Port';
-        if (isset($formData['port']) && $formData['port'] !== '') {
-            $portName = $formData['port'];
-        }
-
-        $seatCount = (int) $formData['seats'];
-        if ($formData['type'] === 'Cargo Only') {
-            $seatCount = 0;
-        }
-
-        $cargoLimit = '60 items';
-        if ($formData['type'] === 'Passenger Only') {
-            $cargoLimit = '0 items';
-        }
+        $vesselCode = self::nextSequentialCode(Lantsa::class, 'code', 'LR-', Lantsa::count() + 10);
 
         Lantsa::create([
             'code' => $vesselCode,
@@ -665,9 +585,9 @@ class AdminController extends Controller
             'operator' => $formData['operator'],
             'type' => $formData['type'],
             'route' => $formData['route'],
-            'port' => $portName,
-            'seats' => $seatCount,
-            'cargo_limit' => $cargoLimit,
+            'port' => ($formData['port'] ?? '') ?: 'Surigao City Port',
+            'seats' => $formData['type'] === 'Cargo Only' ? 0 : (int) $formData['seats'],
+            'cargo_limit' => $formData['type'] === 'Passenger Only' ? '0 items' : '60 items',
             'fare' => self::PASSENGER_FARE,
             'status' => 'Active',
         ]);
@@ -732,21 +652,12 @@ class AdminController extends Controller
 
         $lantsaParts = explode('|', $formData['lantsa']);
         $vesselName = $lantsaParts[0];
-        $operatorName = 'Operator';
-        if (isset($lantsaParts[1]) && $lantsaParts[1] !== '') {
-            $operatorName = $lantsaParts[1];
-        }
-        $seatCapacityText = '40';
-        if (isset($lantsaParts[2])) {
-            $seatCapacityText = $lantsaParts[2];
-        }
+        $operatorName = ($lantsaParts[1] ?? '') ?: 'Operator';
+        $seatCapacityText = $lantsaParts[2] ?? '40';
 
         $routeParts = explode('|', $formData['route']);
         $routeName = $routeParts[0];
-        $portName = 'Surigao City Port';
-        if (isset($routeParts[1])) {
-            $portName = $routeParts[1];
-        }
+        $portName = $routeParts[1] ?? 'Surigao City Port';
 
         $vesselRecord = collect(self::lantsaRecords())->firstWhere('lantsa', $vesselName);
         if ($vesselRecord && in_array($vesselRecord['status'] ?? '', ['Suspended', 'Not Available'], true)) {
@@ -755,21 +666,11 @@ class AdminController extends Controller
                 ->withInput();
         }
 
-        $nextTripNumber = Trip::count() + 200;
-        do {
-            $tripCode = 'TS-'.$nextTripNumber++;
-        } while (Trip::where('code', $tripCode)->exists());
-
+        $tripCode = self::nextSequentialCode(Trip::class, 'code', 'TS-', Trip::count() + 200);
         $seatCapacity = $formData['status'] === 'Cargo Only' ? 0 : max(0, (int) $seatCapacityText);
-        if ($seatCapacity === 0) {
-            $seatsLeftLabel = 'Cargo Only';
-            $tripStatus = $formData['status'] === 'On Going' ? 'On Going' : 'Cargo Only';
-            $opStatus = $tripStatus;
-        } else {
-            $seatsLeftLabel = $seatCapacity.' left';
-            $tripStatus = $formData['status'];
-            $opStatus = $tripStatus;
-        }
+        $tripStatus = ($seatCapacity === 0 && $formData['status'] !== 'On Going') ? 'Cargo Only' : $formData['status'];
+        $seatsLeftLabel = TripLifecycleService::resolveSeatsLeftLabel($seatCapacity, 0, $tripStatus);
+        $opStatus = $tripStatus;
 
         $arrivalTime = ! empty($formData['arrival'])
             ? strtoupper(trim((string) $formData['arrival']))
@@ -810,21 +711,9 @@ class AdminController extends Controller
                 ->withErrors(['trip' => 'Trip '.$tripCode.' could not be found.']);
         }
 
-        $remainingSeats = (int) $trip->capacity - (int) $trip->reserved;
-        if ($remainingSeats < 0) {
-            $remainingSeats = 0;
-        }
         $trip->status = $formData['status'];
         $trip->op_status = $formData['status'];
-        if ($formData['status'] === 'Not Available') {
-            $trip->seats_left = 'Not Available';
-        } elseif ((int) $trip->capacity === 0) {
-            $trip->seats_left = 'Cargo Only';
-        } elseif ($remainingSeats === 0) {
-            $trip->seats_left = 'Full';
-        } else {
-            $trip->seats_left = $remainingSeats.' left';
-        }
+        $trip->seats_left = TripLifecycleService::resolveSeatsLeftLabel((int) $trip->capacity, (int) $trip->reserved, $formData['status']);
         $trip->save();
 
         self::releaseManifestsForClosedTrip($trip);
@@ -1069,14 +958,7 @@ class AdminController extends Controller
                 ->withErrors(['manifest' => 'Manifest entry '.$referenceCode.' could not be found.']);
         }
 
-        if (self::manifestOccupiesSeats($manifest)) {
-            $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
-            self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
-        }
-        $manifest->delete();
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => 'Cancelled']);
+        self::deleteManifestRecord($manifest);
 
         return redirect()->route('admin.module', 'passenger-manifest')
             ->with('status', 'Manifest entry '.$referenceCode.' deleted.');
@@ -1191,23 +1073,7 @@ class AdminController extends Controller
                 ->withErrors(['cargo' => 'Cancelled cargo '.$referenceCode.' cannot be updated.']);
         }
 
-        $oldActive = ! in_array($cargo->status, ['Cancelled', 'Failed'], true);
-        $newActive = ! in_array($formData['status'], ['Cancelled', 'Failed'], true);
-
-        $cargo->status = $formData['status'];
-        $cargo->save();
-
-        if ($oldActive !== $newActive) {
-            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
-            $cargoDelta = -((int) $cargo->qty);
-            if ($newActive) {
-                $cargoDelta = (int) $cargo->qty;
-            }
-            self::adjustTripCargoCount($trip, $cargoDelta);
-        }
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => $formData['status']]);
+        self::updateCargoStatusRecord($cargo, $formData['status']);
 
         return redirect()->route('admin.module', 'cargo')
             ->with('status', 'Cargo '.$referenceCode.' status updated to "'.$formData['status'].'".');
@@ -1221,14 +1087,7 @@ class AdminController extends Controller
                 ->withErrors(['cargo' => 'Cargo '.$referenceCode.' could not be found.']);
         }
 
-        if (! in_array($cargo->status, ['Cancelled', 'Failed'], true)) {
-            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
-            self::adjustTripCargoCount($trip, -((int) $cargo->qty));
-        }
-        $cargo->delete();
-
-        PassengerTransaction::where('ref', $referenceCode)
-            ->update(['status' => 'Cancelled']);
+        self::deleteCargoRecord($cargo);
 
         return redirect()->route('admin.module', 'cargo')
             ->with('status', 'Cargo process '.$referenceCode.' deleted.');

@@ -241,6 +241,91 @@ abstract class Controller
         }
     }
 
+    /**
+     * Parse a currency/numeric string (e.g. "₱160.00") to a positive integer, or fallback.
+     */
+    public static function parseCurrencyInt(string $text, int $fallback): int
+    {
+        $numeric = preg_replace('/[^0-9.]/', '', $text) ?? '';
+        $dotPos = strpos($numeric, '.');
+        if ($dotPos !== false) {
+            $numeric = substr($numeric, 0, $dotPos + 1).str_replace('.', '', substr($numeric, $dotPos + 1));
+        }
+
+        if ($numeric !== '' && is_numeric($numeric)) {
+            $val = (int) round((float) $numeric);
+            if ($val > 0) {
+                return $val;
+            }
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Generate the next unique prefixed code for a model column.
+     */
+    protected static function nextSequentialCode(string $modelClass, string $column, string $prefix, int $startNumber, ?int $padWidth = null): string
+    {
+        $n = $startNumber;
+        do {
+            $suffix = $padWidth ? str_pad((string) $n, $padWidth, '0', STR_PAD_LEFT) : (string) $n;
+            $code = $prefix.$suffix;
+            $n++;
+        } while ($modelClass::where($column, $code)->exists());
+
+        return $code;
+    }
+
+    /**
+     * Release any occupied seats, delete a manifest record, and mark its passenger transaction Cancelled.
+     */
+    protected static function deleteManifestRecord(Manifest $manifest): void
+    {
+        if (self::manifestOccupiesSeats($manifest)) {
+            $trip = self::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
+            self::adjustTripReservedSeats($trip, -((int) $manifest->passengers));
+        }
+        $ref = $manifest->ref;
+        $manifest->delete();
+
+        PassengerTransaction::where('ref', $ref)->update(['status' => 'Cancelled']);
+    }
+
+    /**
+     * Update a cargo record's status, sync trip cargo_count, and mirror to passenger transactions.
+     */
+    protected static function updateCargoStatusRecord(Cargo $cargo, string $newStatus): void
+    {
+        $oldActive = ! in_array($cargo->status, ['Cancelled', 'Failed'], true);
+        $newActive = ! in_array($newStatus, ['Cancelled', 'Failed'], true);
+
+        $cargo->status = $newStatus;
+        $cargo->save();
+
+        if ($oldActive !== $newActive) {
+            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
+            self::adjustTripCargoCount($trip, $newActive ? (int) $cargo->qty : -((int) $cargo->qty));
+        }
+
+        PassengerTransaction::where('ref', $cargo->ref)->update(['status' => $newStatus]);
+    }
+
+    /**
+     * Release trip cargo count if active, delete cargo record, and mark its passenger transaction Cancelled.
+     */
+    protected static function deleteCargoRecord(Cargo $cargo): void
+    {
+        if (! in_array($cargo->status, ['Cancelled', 'Failed'], true)) {
+            $trip = self::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
+            self::adjustTripCargoCount($trip, -((int) $cargo->qty));
+        }
+        $ref = $cargo->ref;
+        $cargo->delete();
+
+        PassengerTransaction::where('ref', $ref)->update(['status' => 'Cancelled']);
+    }
+
     public static function userToArray(User $user): array
     {
         $existingSessionUser = session('user');
