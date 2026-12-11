@@ -15,7 +15,6 @@
         'office' => $user['office'] ?? ($sessionAdminProfile['office'] ?? 'Surigao City Port Authority Terminal, Surigao del Norte'),
         'department' => $user['department'] ?? ($sessionAdminProfile['department'] ?? 'SURSEA Maritime Development Office'),
     ];
-    $activeVesselsCount = count(array_filter(\App\Http\Controllers\Controller::lantsaRecords(), fn ($v) => ($v['status'] ?? '') === 'Active'));
     $activeTab = request('tab', session('active_tab', 'profile'));
     if ($errors->has('current_password') || $errors->has('new_password')) {
         $activeTab = 'password';
@@ -71,7 +70,8 @@
                     </div>
                     <div class="form-field">
                         <label for="adm_contact">Contact number</label>
-                        <input type="tel" id="adm_contact" name="contact" value="{{ old('contact', $adminProfile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
+                        <input type="tel" id="adm_contact" name="contact" value="{{ old('contact', $adminProfile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" class="{{ $errors->has('contact') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('contact'){{ $message }}@enderror</span>
                     </div>
                 </div>
 
@@ -170,7 +170,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse(session('admin_audit_log', []) as $log)
+                    @forelse($auditLogs ?? [] as $log)
                         <tr>
                             <td>{{ $log['time'] }}</td>
                             <td><span class="badge blue">{{ $log['module'] }}</span></td>
@@ -193,12 +193,12 @@
     <div class="stat-grid cols-3">
         <div class="stat-card">
             <p class="stat-label">Pending operator approvals</p>
-            <p class="stat-number">{{ \App\Http\Controllers\Controller::pendingCount() }}</p>
+            <p class="stat-number">{{ $pendingApprovalsCount }}</p>
             <p class="stat-note"><a href="{{ route('admin.approvals') }}">Review applications →</a></p>
         </div>
         <div class="stat-card">
             <p class="stat-label">Pending route requests</p>
-            <p class="stat-number">{{ \App\Http\Controllers\Controller::pendingRouteRequestsCount() }}</p>
+            <p class="stat-number">{{ $pendingRouteRequestsCount }}</p>
             <p class="stat-note"><a href="{{ route('admin.module', 'lantsa-routes') }}#routeRequestsSection">Review route requests →</a></p>
         </div>
         <div class="stat-card">

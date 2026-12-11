@@ -13,10 +13,8 @@
 </div>
 
 @php
-    $scannerVessel = trim((string) (session('user')['lantsa'] ?? ''));
     $checkedInCount = count(array_filter($manifests, fn ($m) => ($m['status'] ?? '') === 'Checked in'));
     $pendingCheckinCount = count(array_filter($manifests, fn ($m) => ! in_array($m['status'] ?? '', ['Checked in', 'Cancelled'], true)));
-    $nextTrip = $scannerVessel !== '' ? (\App\Http\Controllers\Controller::tripScheduleRecords($scannerVessel)[0] ?? null) : null;
 @endphp
 
 <div class="stat-grid cols-3">

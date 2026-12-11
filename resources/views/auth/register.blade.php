@@ -188,6 +188,7 @@
                         accept=".pdf,application/pdf"
                         class="{{ $errors->has('documents.business_permit') ? 'is-invalid' : '' }}"
                         aria-invalid="{{ $errors->has('documents.business_permit') ? 'true' : 'false' }}"
+                        @if($activeRole === 'operator') required @endif
                     >
                     <span class="field-error" data-error-for="documents.business_permit">@error('documents.business_permit'){{ $message }}@enderror</span>
                 </div>
@@ -200,6 +201,7 @@
                         accept=".pdf,application/pdf"
                         class="{{ $errors->has('documents.government_id') ? 'is-invalid' : '' }}"
                         aria-invalid="{{ $errors->has('documents.government_id') ? 'true' : 'false' }}"
+                        @if($activeRole === 'operator') required @endif
                     >
                     <span class="field-error" data-error-for="documents.government_id">@error('documents.government_id'){{ $message }}@enderror</span>
                 </div>
@@ -212,6 +214,7 @@
                         accept=".pdf,application/pdf"
                         class="{{ $errors->has('documents.vessel_registration') ? 'is-invalid' : '' }}"
                         aria-invalid="{{ $errors->has('documents.vessel_registration') ? 'true' : 'false' }}"
+                        @if($activeRole === 'operator') required @endif
                     >
                     <span class="field-error" data-error-for="documents.vessel_registration">@error('documents.vessel_registration'){{ $message }}@enderror</span>
                 </div>

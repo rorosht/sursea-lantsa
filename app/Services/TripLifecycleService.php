@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\Controller;
 use App\Models\Cargo;
 use App\Models\Lantsa;
 use App\Models\Manifest;
 use App\Models\PassengerTransaction;
 use App\Models\Trip;
+use App\Models\TripReport;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class TripLifecycleService
 {
@@ -151,6 +155,9 @@ class TripLifecycleService
      */
     public static function resolveSeatsLeftLabel(int $capacity, int $reserved, string $status): string
     {
+        if ($status === 'Arrived') {
+            return 'Arrived';
+        }
         if ($status === 'Not Available') {
             return 'Not Available';
         }
@@ -186,6 +193,10 @@ class TripLifecycleService
 
         $checkedInSeats = 0;
         foreach ($manifests as $manifest) {
+            if (! $isCancelled && $manifest->is_waitlist && $manifest->status === 'Waiting') {
+                // Keep unaccepted waiting list entries active until accepted or explicitly cancelled.
+                continue;
+            }
             if ($manifest->active_for_user) {
                 $manifest->active_for_user = false;
             }
@@ -248,8 +259,8 @@ class TripLifecycleService
         }
 
         if (
-            in_array($trip->status, ['Completed', 'Cancelled'], true)
-            || in_array($trip->op_status, ['Completed', 'Cancelled'], true)
+            in_array($trip->status, ['Arrived', 'Completed', 'Cancelled'], true)
+            || in_array($trip->op_status, ['Arrived', 'Completed', 'Cancelled'], true)
         ) {
             return;
         }
@@ -281,7 +292,7 @@ class TripLifecycleService
             ? 'Full'
             : ($remainingSeats <= 5 ? 'Almost Full' : 'Available');
 
-        if (! in_array($trip->op_status, ['Completed', 'Cancelled', 'Not Available', 'On Going', 'Boarding'], true)) {
+        if (! in_array($trip->op_status, ['Arrived', 'Completed', 'Cancelled', 'Not Available', 'On Going', 'Boarding'], true)) {
             $trip->op_status = $derivedStatus;
         }
 
@@ -303,8 +314,179 @@ class TripLifecycleService
             return;
         }
 
+        if (
+            in_array($trip->status, ['Arrived', 'Completed', 'Cancelled'], true)
+            || in_array($trip->op_status, ['Arrived', 'Completed', 'Cancelled'], true)
+        ) {
+            return;
+        }
+
         $trip->cargo_count = max(0, (int) $trip->cargo_count + $cargoDelta);
         $trip->save();
+    }
+
+    /**
+     * Mark a trip Arrived: finalize passenger/cargo records into TripReport, mark active cargo Delivered,
+     * archive active manifest & cargo rows so live lists refresh to zero, and reset trip counters.
+     */
+    public static function markTripArrived(Trip $trip): TripReport
+    {
+        return DB::transaction(function () use ($trip): TripReport {
+            $lockedTrip = Trip::where('id', $trip->id)->lockForUpdate()->firstOrFail();
+            $now = Carbon::now();
+
+            $tripScope = static function ($query) use ($lockedTrip): void {
+                $query->where('trip_code', $lockedTrip->code)
+                    ->orWhere(function ($subQuery) use ($lockedTrip): void {
+                        $subQuery->whereNull('trip_code')
+                            ->where('lantsa', $lockedTrip->lantsa)
+                            ->where('route', $lockedTrip->route)
+                            ->whereRaw('UPPER(departure) = ?', [strtoupper(trim((string) $lockedTrip->departure))]);
+                    });
+            };
+
+            $unarchivedManifests = Manifest::whereNull('archived_at')
+                ->where($tripScope)
+                ->orderBy('id')
+                ->get();
+
+            $unarchivedCargos = Cargo::whereNull('archived_at')
+                ->where($tripScope)
+                ->orderBy('id')
+                ->get();
+
+            $passengersCount = 0;
+            $checkedInCount = 0;
+            $passengerRevenue = 0;
+            $passengerRecords = [];
+
+            foreach ($unarchivedManifests as $manifest) {
+                if ($manifest->is_waitlist && $manifest->status === 'Waiting') {
+                    // Preserve unaccepted waiting list entries until the operator accepts or cancels them.
+                    continue;
+                }
+
+                $manifest->active_for_user = false;
+                if ($manifest->status === 'Waiting') {
+                    $manifest->status = 'Cancelled';
+                    PassengerTransaction::where('ref', $manifest->ref)
+                        ->update(['status' => 'Cancelled']);
+                } elseif ($manifest->status !== 'Cancelled') {
+                    $pax = (int) $manifest->passengers;
+                    $rev = (int) $manifest->total;
+                    $passengersCount += $pax;
+                    if ($manifest->status === 'Checked in') {
+                        $checkedInCount += $pax;
+                    }
+                    $passengerRevenue += $rev;
+
+                    $passengerRecords[] = [
+                        'ref' => $manifest->ref,
+                        'name' => $manifest->name,
+                        'contact' => $manifest->contact,
+                        'route' => self::normalizeRouteLabel($manifest->route),
+                        'passengers' => $pax,
+                        'seat_number' => $manifest->seat_number,
+                        'cargo_qty' => (int) $manifest->cargo_qty,
+                        'cargo_desc' => $manifest->cargo_desc ?: ($manifest->cargo_qty > 0 ? $manifest->cargo_qty.' item(s)' : 'None'),
+                        'total' => $rev,
+                        'status' => $manifest->status,
+                    ];
+                }
+
+                $manifest->archived_at = $now;
+                $manifest->save();
+            }
+
+            $cargoItems = 0;
+            $cargoRevenue = 0;
+            $cargoRecords = [];
+
+            foreach ($unarchivedCargos as $cargo) {
+                if (! in_array($cargo->status, ['Cancelled', 'Failed'], true)) {
+                    if ($cargo->status !== 'Delivered') {
+                        $cargo->status = 'Delivered';
+                        PassengerTransaction::where('ref', $cargo->ref)
+                            ->update(['status' => 'Delivered']);
+                    }
+
+                    $qty = (int) $cargo->qty;
+                    $fee = $cargo->fee !== null ? (int) $cargo->fee : ($qty * Controller::CARGO_FEE);
+                    $cargoItems += $qty;
+                    $cargoRevenue += $fee;
+
+                    $cargoRecords[] = [
+                        'ref' => $cargo->ref,
+                        'sender' => $cargo->sender,
+                        'sender_contact' => $cargo->sender_contact,
+                        'receiver' => $cargo->receiver,
+                        'receiver_contact' => $cargo->receiver_contact,
+                        'route' => self::normalizeRouteLabel($cargo->route),
+                        'items' => $cargo->items,
+                        'qty' => $qty,
+                        'fee' => $fee,
+                        'status' => $cargo->status,
+                    ];
+                }
+
+                $cargo->archived_at = $now;
+                $cargo->save();
+            }
+
+            $existingReport = TripReport::where('trip_code', $lockedTrip->code)->first();
+            $seatCapacity = (int) $lockedTrip->capacity;
+            $cargoCapacity = (int) ($lockedTrip->cargo_capacity ?? 50);
+
+            if ($existingReport) {
+                if ($unarchivedManifests->isNotEmpty() || $unarchivedCargos->isNotEmpty()) {
+                    $existingReport->passengers_count += $passengersCount;
+                    $existingReport->checked_in_passengers += $checkedInCount;
+                    $existingReport->passenger_revenue += $passengerRevenue;
+                    $existingReport->cargo_items += $cargoItems;
+                    $existingReport->cargo_revenue += $cargoRevenue;
+                    $existingReport->gross_revenue = $existingReport->passenger_revenue + $existingReport->cargo_revenue;
+                    $existingReport->passenger_records = array_merge($existingReport->passenger_records ?? [], $passengerRecords);
+                    $existingReport->cargo_records = array_merge($existingReport->cargo_records ?? [], $cargoRecords);
+                }
+                $existingReport->status = 'Arrived';
+                $existingReport->arrived_at = $existingReport->arrived_at ?? $now;
+                $existingReport->save();
+                $report = $existingReport;
+            } else {
+                $report = TripReport::create([
+                    'trip_code' => $lockedTrip->code,
+                    'lantsa' => $lockedTrip->lantsa,
+                    'operator' => $lockedTrip->operator ?: 'Operator',
+                    'route' => self::normalizeRouteLabel($lockedTrip->route),
+                    'port' => $lockedTrip->port ?: 'Surigao City Port',
+                    'date' => $lockedTrip->date ?: $now->format('M d, Y'),
+                    'departure' => $lockedTrip->departure,
+                    'arrival' => $lockedTrip->arrival ?: self::estimateArrivalTime((string) $lockedTrip->departure),
+                    'seat_capacity' => $seatCapacity,
+                    'cargo_capacity' => $cargoCapacity,
+                    'passengers_count' => $passengersCount,
+                    'checked_in_passengers' => $checkedInCount,
+                    'passenger_revenue' => $passengerRevenue,
+                    'cargo_items' => $cargoItems,
+                    'cargo_revenue' => $cargoRevenue,
+                    'gross_revenue' => $passengerRevenue + $cargoRevenue,
+                    'status' => 'Arrived',
+                    'passenger_records' => $passengerRecords,
+                    'cargo_records' => $cargoRecords,
+                    'arrived_at' => $now,
+                ]);
+            }
+
+            // Refresh active operational counters on the trip to zero now that records passed into reports.
+            $lockedTrip->reserved = 0;
+            $lockedTrip->cargo_count = 0;
+            $lockedTrip->status = 'Arrived';
+            $lockedTrip->op_status = 'Arrived';
+            $lockedTrip->seats_left = 'Arrived';
+            $lockedTrip->save();
+
+            return $report;
+        });
     }
 
     public static function places(): array
@@ -360,6 +542,7 @@ class TripLifecycleService
                 'reserved' => $trip->reserved,
                 'seats_left' => $trip->seats_left,
                 'cargo_count' => $trip->cargo_count,
+                'cargo_capacity' => (int) ($trip->cargo_capacity ?? 50),
                 'status' => $trip->status,
                 'op_status' => $trip->op_status ?: $trip->status,
             ];
@@ -386,13 +569,13 @@ class TripLifecycleService
 
             $tripStatus = $opStatus !== '' ? $opStatus : ($rawStatus !== '' ? $rawStatus : 'Available');
 
-            if (in_array($rawStatus, ['Cancelled', 'Completed', 'Not Available', 'On Going'], true) && ! in_array($tripStatus, Trip::CLOSED_STATUSES, true)) {
+            if (in_array($rawStatus, ['Cancelled', 'Arrived', 'Completed', 'Not Available', 'On Going'], true) && ! in_array($tripStatus, Trip::CLOSED_STATUSES, true)) {
                 $tripStatus = $rawStatus;
             }
 
             if ($cargoOnly && ! in_array($tripStatus, Trip::CLOSED_STATUSES, true)) {
                 $tripStatus = 'Cargo Only';
-            } elseif (! $cargoOnly && $availableSeats === 0 && ! in_array($tripStatus, ['Completed', 'Cancelled', 'Not Available', 'On Going', 'Boarding'], true)) {
+            } elseif (! $cargoOnly && $availableSeats === 0 && ! in_array($tripStatus, ['Arrived', 'Completed', 'Cancelled', 'Not Available', 'On Going', 'Boarding'], true)) {
                 $tripStatus = 'Full';
             } elseif (! $cargoOnly && $availableSeats <= 5 && $tripStatus === 'Available') {
                 $tripStatus = 'Almost Full';
@@ -408,9 +591,10 @@ class TripLifecycleService
                 'arrival' => $tripRow['arrival'] ?? '01:30 PM',
                 'seats' => $seatCapacity,
                 'left' => $availableSeats,
+                'cargo_fee' => PortalDataService::resolveRouteCargoFee($tripRow['lantsa'] ?? null, $tripRow['route'] ?? null),
                 'cargo_only' => $cargoOnly,
                 'status' => $tripStatus,
-                'departed' => in_array($rawStatus, ['On Going', 'Completed'], true) || in_array($opStatus, ['On Going', 'Completed'], true),
+                'departed' => in_array($rawStatus, ['On Going', 'Arrived', 'Completed'], true) || in_array($opStatus, ['On Going', 'Arrived', 'Completed'], true),
                 'date' => $tripRow['date'] ?? date('d-m-Y'),
                 'date_long' => $tripRow['date'] ?? date('M d, Y'),
             ];

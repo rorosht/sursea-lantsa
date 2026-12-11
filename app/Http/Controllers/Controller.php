@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Cargo;
 use App\Models\Manifest;
 use App\Models\PassengerTransaction;
@@ -52,6 +53,32 @@ abstract class Controller
         }
 
         return $messages;
+    }
+
+    public static function canonicalizePhoneNumber(?string $value): string
+    {
+        return User::canonicalizeContact($value);
+    }
+
+    public static function contactExists(?string $contact, ?int $ignoreUserId = null): bool
+    {
+        $canonical = self::canonicalizePhoneNumber($contact);
+        if ($canonical === '') {
+            return false;
+        }
+
+        $query = User::whereNotNull('contact')->where('contact', '!=', '');
+        if ($ignoreUserId !== null) {
+            $query->where('id', '!=', $ignoreUserId);
+        }
+
+        foreach ($query->pluck('contact') as $existingContact) {
+            if (self::canonicalizePhoneNumber((string) $existingContact) === $canonical) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function currentUser(): ?User
@@ -226,6 +253,31 @@ abstract class Controller
         $logs = session($sessionKey, []);
         array_unshift($logs, $entry);
         session([$sessionKey => array_slice($logs, 0, $limit)]);
+    }
+
+    protected static function recordActivityLog(
+        string $role,
+        string $module,
+        string $action,
+        string $detail = '',
+        string $status = 'Completed',
+        ?int $userId = null,
+        ?string $vessel = null
+    ): void {
+        $resolvedUserId = $userId ?? self::currentUser()?->id;
+        $resolvedVessel = $vessel !== null && trim($vessel) !== ''
+            ? trim($vessel)
+            : (trim((string) session('user.lantsa', '')) ?: null);
+
+        ActivityLog::create([
+            'user_id' => $resolvedUserId,
+            'role' => strtolower(trim($role)),
+            'lantsa' => $resolvedVessel,
+            'module' => mb_substr(trim($module), 0, 60),
+            'action' => mb_substr(trim($action), 0, 160),
+            'detail' => $detail !== '' ? mb_substr(trim($detail), 0, 255) : null,
+            'status' => mb_substr(trim($status) ?: 'Completed', 0, 40),
+        ]);
     }
 
     protected static function deleteUserDocuments(User $user): void
@@ -405,7 +457,7 @@ abstract class Controller
     public static function badge(string $statusLabel): string
     {
         $badgeColors = [
-            'Available' => 'green', 'Active' => 'green', 'Completed' => 'green', 'Checked in' => 'green',
+            'Available' => 'green', 'Active' => 'green', 'Arrived' => 'green', 'Completed' => 'green', 'Checked in' => 'green',
             'Approved' => 'green', 'Delivered' => 'green', 'Verified' => 'green', 'Moved to seat' => 'green',
             'Passenger & Cargo' => 'teal', 'On Time' => 'teal',
             'Almost Full' => 'amber', 'Pending' => 'amber', 'Pending approval' => 'amber', 'Reserved' => 'amber',
@@ -582,6 +634,8 @@ abstract class Controller
     public static function tripSeatMap(?Trip $trip): ?array { return PortalDataService::tripSeatMap($trip); }
     public static function normalizeReportPeriod(?string $period): string { return PortalDataService::normalizeReportPeriod($period); }
     public static function emptyRevenueBreakdown(?string $period = null): array { return PortalDataService::emptyRevenueBreakdown($period); }
-    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null): array { return PortalDataService::operatorTripRevenueBreakdown($vesselName, $period); }
-    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null): array { return PortalDataService::adminOperationsReport($period, $vesselFilter); }
+    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null): array { return PortalDataService::operatorTripRevenueBreakdown($vesselName, $period, $tripCodeFilter); }
+    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null): array { return PortalDataService::adminOperationsReport($period, $vesselFilter, $tripFilter); }
+    public static function operatorActivityLogs(?int $userId = null, ?string $vesselName = null, int $limit = 100): array { return PortalDataService::operatorActivityLogs($userId, $vesselName, $limit); }
+    public static function adminAuditLogs(int $limit = 100): array { return PortalDataService::adminAuditLogs($limit); }
 }

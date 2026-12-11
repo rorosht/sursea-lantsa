@@ -53,6 +53,22 @@
                 <input type="number" id="passengers" name="passengers" min="1" max="10" value="{{ old('passengers', 1) }}" class="{{ $errors->has('passengers') ? 'is-invalid' : '' }}" required>
                 <span class="field-error">@error('passengers'){{ $message }}@enderror</span>
             </div>
+            @php
+                $formSelectedDate = old('travel_date', $selectedDate ?? date('Y-m-d'));
+            @endphp
+            <div class="field">
+                <label for="travel_date">Preferred Port Travel Date</label>
+                <input
+                    type="date"
+                    id="travel_date"
+                    name="travel_date"
+                    min="{{ date('Y-m-d') }}"
+                    value="{{ $formSelectedDate }}"
+                    class="{{ $errors->has('travel_date') ? 'is-invalid' : '' }}"
+                    required
+                >
+                <span class="field-error">@error('travel_date'){{ $message }}@enderror</span>
+            </div>
         </div>
 
         <div class="reserve-col divider">

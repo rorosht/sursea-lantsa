@@ -26,12 +26,12 @@
                 </div>
                 <div class="wl-banner-grid">
                     <div>
-                        <p>Next Arrival Time</p>
-                        <strong>@include('partials.icon', ['name' => 'clock']) {{ $waitlist['trip']['arrival'] ?? '01:30 PM' }}</strong>
+                        <p>Port Travel Date</p>
+                        <strong>@include('partials.icon', ['name' => 'calendar']) {{ $waitlist['date'] ?? ($waitlist['trip']['date_long'] ?? 'Today') }}</strong>
                     </div>
                     <div>
-                        <p>Departure Time</p>
-                        <strong>@include('partials.icon', ['name' => 'clock']) {{ $waitlist['trip']['departure'] }}</strong>
+                        <p>Departure · Arrival</p>
+                        <strong>@include('partials.icon', ['name' => 'clock']) {{ $waitlist['departure'] ?? $waitlist['trip']['departure'] }}@if(!empty($waitlist['trip']['arrival'])) · {{ $waitlist['trip']['arrival'] }}@endif</strong>
                     </div>
                 </div>
                 <div class="wl-banner-bottom">
@@ -69,7 +69,7 @@
 
     <div class="section-head-row">
         <h2 class="section-title">On Going List</h2>
-        <span class="section-count-pill">{{ count($trips) }} {{ count($trips) === 1 ? 'trip' : 'trips' }} active</span>
+        <span class="section-count-pill">{{ count($trips) }} {{ count($trips) === 1 ? 'trip' : 'trips' }} active · {{ $selectedDateLabel }}</span>
     </div>
 
     <div class="wl-grid">
@@ -77,7 +77,7 @@
             <article class="wl-card">
                 <div class="trip-card-head">
                     <div class="trip-route-wrap">
-                        <span class="vessel-chip">@include('partials.icon', ['name' => 'ship']) {{ $trip['lantsa'] }} · Today</span>
+                        <span class="vessel-chip">@include('partials.icon', ['name' => 'ship']) {{ $trip['lantsa'] }} · {{ $selectedDateLabel }}</span>
                         <h3>{{ $trip['from'] }} → {{ $trip['to'] }}</h3>
                     </div>
                     <span class="badge solid {{ \App\Http\Controllers\Controller::badge($trip['status']) }}">{{ $trip['status'] }}</span>
@@ -87,8 +87,11 @@
                     <div class="trip-meta-item">
                         <span class="meta-icon">@include('partials.icon', ['name' => 'clock'])</span>
                         <div>
-                            <span class="small-label">Next Arrival Time</span>
-                            <strong class="time">{{ $trip['arrival'] }}</strong>
+                            <span class="small-label">Departure &amp; Arrival</span>
+                            <strong class="time">{{ $selectedDateLabel }} · {{ $trip['departure'] }}</strong>
+                            @if(!empty($trip['arrival']))
+                                <small class="muted">ETA {{ $trip['arrival'] }}</small>
+                            @endif
                         </div>
                     </div>
                     <div class="trip-meta-item">
@@ -101,7 +104,7 @@
                 </div>
 
                 <div class="trip-actions single-action">
-                    <a href="{{ route('waitlist.form', $trip['id']) }}" class="btn btn-blue btn-block">@include('partials.icon', ['name' => 'clock']) Add to waiting list @include('partials.icon', ['name' => 'arrow-right'])</a>
+                    <a href="{{ route('waitlist.form', ['trip' => $trip['id'], 'date' => $selectedDate]) }}" class="btn btn-blue btn-block">@include('partials.icon', ['name' => 'clock']) Add to waiting list @include('partials.icon', ['name' => 'arrow-right'])</a>
                 </div>
             </article>
         @empty

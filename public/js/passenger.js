@@ -80,6 +80,7 @@ var liveFareEl = document.getElementById("liveFareEstimate");
 function syncFareEstimate() {
     if (!paxInput || !liveFareEl) return;
     var farePerPax = parseInt(liveFareEl.dataset.farePerPax || "150", 10) || 150;
+    var cargoFeePerItem = parseInt(liveFareEl.dataset.cargoFeePerItem || "25", 10) || 25;
     var count = parseInt(paxInput.value, 10);
     if (isNaN(count) || count < 1) count = 1;
     var cargoTotalQty = 0;
@@ -95,7 +96,7 @@ function syncFareEstimate() {
             }
         });
     }
-    var total = count * farePerPax + cargoTotalQty * 25;
+    var total = count * farePerPax + cargoTotalQty * cargoFeePerItem;
     liveFareEl.textContent = "₱" + total.toLocaleString();
 }
 
@@ -243,3 +244,46 @@ document.querySelectorAll(".clickable-notif-card[data-href]").forEach(function (
         window.location.href = card.dataset.href;
     });
 });
+
+// 9. Waiting List Preferred Port Travel Date quick choices
+var travelDateInput = document.getElementById("travel_date");
+var travelDateChoiceBtns = document.querySelectorAll("[data-travel-date-choice]");
+if (travelDateInput && travelDateChoiceBtns.length > 0) {
+    function syncTravelDateChoiceActive() {
+        var currentVal = travelDateInput.value;
+        travelDateChoiceBtns.forEach(function (btn) {
+            btn.classList.toggle("active", btn.dataset.travelDateChoice === currentVal);
+        });
+    }
+
+    travelDateChoiceBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            travelDateInput.value = btn.dataset.travelDateChoice || "";
+            syncTravelDateChoiceActive();
+        });
+    });
+
+    travelDateInput.addEventListener("change", syncTravelDateChoiceActive);
+    syncTravelDateChoiceActive();
+}
+
+var travelTimeInput = document.getElementById("departure_time");
+var travelTimeChoiceBtns = document.querySelectorAll("[data-travel-time-choice]");
+if (travelTimeInput && travelTimeChoiceBtns.length > 0) {
+    function syncTravelTimeChoiceActive() {
+        var currentTime = travelTimeInput.value;
+        travelTimeChoiceBtns.forEach(function (btn) {
+            btn.classList.toggle("active", btn.dataset.travelTimeChoice === currentTime);
+        });
+    }
+
+    travelTimeChoiceBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            travelTimeInput.value = btn.dataset.travelTimeChoice || "";
+            syncTravelTimeChoiceActive();
+        });
+    });
+
+    travelTimeInput.addEventListener("change", syncTravelTimeChoiceActive);
+    syncTravelTimeChoiceActive();
+}

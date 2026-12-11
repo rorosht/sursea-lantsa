@@ -80,9 +80,6 @@
                 <input type="tel" id="receiver_contact" name="receiver_contact" value="{{ old('_form') === 'op_add_cargo' ? old('receiver_contact') : '' }}" placeholder="e.g. 09187654321" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
             </div>
         </div>
-        @php
-            $approvedOperatorRoutes = \App\Http\Controllers\Controller::operatorRoutes();
-        @endphp
         <div class="form-two">
             <div class="form-field">
                 <label for="cargo_route">Approved route</label>

@@ -75,24 +75,40 @@
     @endif
 
     {{-- Search bar --}}
+    @php
+        $placeSuggestions = $places ?? [];
+        if (! in_array('Surigao City Port', $placeSuggestions, true)) {
+            array_unshift($placeSuggestions, 'Surigao City Port');
+        }
+    @endphp
+    <datalist id="schedulePlacesList">
+        @foreach($placeSuggestions as $place)
+            <option value="{{ $place }}"></option>
+        @endforeach
+    </datalist>
+
     <form class="filter-bar" method="GET" action="{{ route('schedules') }}">
         <label class="filter-field">
             <span>FROM</span>
-            <select name="from">
-                <option value="all">All origins</option>
-                @foreach($places as $place)
-                    <option value="{{ $place }}" @selected($from === $place)>{{ $place === 'Surigao City' ? 'Surigao City Port' : $place }}</option>
-                @endforeach
-            </select>
+            <input
+                type="text"
+                name="from"
+                list="schedulePlacesList"
+                value="{{ $from === 'all' ? '' : $from }}"
+                placeholder="All origins (e.g. Surigao City or Surigao City Port)"
+                autocomplete="off"
+            >
         </label>
         <label class="filter-field">
             <span>TO</span>
-            <select name="to">
-                <option value="all">All destinations</option>
-                @foreach($places as $place)
-                    <option value="{{ $place }}" @selected($to === $place)>{{ $place }}</option>
-                @endforeach
-            </select>
+            <input
+                type="text"
+                name="to"
+                list="schedulePlacesList"
+                value="{{ $to === 'all' ? '' : $to }}"
+                placeholder="All destinations (e.g. Dinagat, Siargao)"
+                autocomplete="off"
+            >
         </label>
         <button type="submit" class="btn btn-dark search-trips">@include('partials.icon', ['name' => 'search']) Search trips</button>
     </form>
@@ -161,7 +177,7 @@
                 </div>
             </article>
         @empty
-            <p class="empty">No trips found for that search. Try “All destinations”.</p>
+            <p class="empty">No trips found for that search. Clear the origin or destination field to see all trips.</p>
         @endforelse
     </div>
 </div>

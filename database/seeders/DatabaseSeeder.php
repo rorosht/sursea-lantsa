@@ -21,7 +21,7 @@ class DatabaseSeeder extends Seeder
                 'email' => User::SPECIAL_ADMIN_EMAIL,
                 'password' => Hash::make('password'),
                 'role' => User::ROLE_ADMIN,
-                'contact' => '+63 917 555 0100',
+                'contact' => '+639175550100',
                 'title' => 'Port Operations & Maritime System Administrator',
                 'department' => 'SURSEA Maritime Development Office',
                 'office' => 'Surigao City Port Authority Terminal, Surigao del Norte',

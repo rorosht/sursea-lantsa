@@ -133,7 +133,7 @@
                 {{-- An operator or admin is looking at the public pages --}}
                 <a href="{{ url(\App\Http\Controllers\Controller::homeFor($user['role'])) }}" class="btn btn-dark">Go to portal</a>
             @else
-                <a href="{{ route('login') }}" class="btn btn-dark login-btn">login</a>
+                <a href="{{ route('login') }}" class="btn btn-dark login-btn">Log in</a>
             @endif
         </div>
     </div>

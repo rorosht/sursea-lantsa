@@ -34,8 +34,8 @@
 {{-- Module Tabs for Settings --}}
 @php
     $activeTab = request('tab', session('active_tab', 'workspace'));
-    $hasAccountErrors = $errors->has('name') || $errors->has('email') || $errors->has('password') || $errors->has('role') || old('_form') === 'admin_add_account';
-    $hasPasswordErrors = $errors->has('current_password') || $errors->has('new_password') || old('_form') === 'admin_password';
+    $hasAccountErrors = $errors->has('name') || $errors->has('email') || $errors->has('password') || $errors->has('role') || old('_form') === 'admin_add_account' || old('_form') === 'admin_account_reset';
+    $hasPasswordErrors = ! $hasAccountErrors && ($errors->has('current_password') || $errors->has('new_password') || old('_form') === 'admin_password');
     if ($hasAccountErrors) {
         $activeTab = 'accounts';
     } elseif ($hasPasswordErrors) {
@@ -193,12 +193,22 @@
                                     <td><span class="badge {{ \App\Http\Controllers\Controller::badge($acc['status']) }}">{{ $acc['status'] }}</span></td>
                                     <td class="nowrap">
                                         @if(empty($acc['is_special_admin']) && (int) ($acc['db_id'] ?? 0) !== (int) (session('user.id') ?? 0))
-                                            <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">
-                                                @csrf
-                                                <button type="submit" class="btn btn-danger-outline btn-sm">
-                                                    @include('partials.icon', ['name' => 'trash']) Delete
-                                                </button>
-                                            </form>
+                                            <div style="display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-outline btn-sm"
+                                                    data-admin-reset-account
+                                                    data-account-id="{{ $acc['id'] }}"
+                                                    data-account-name="{{ $acc['name'] }}"
+                                                    data-reset-url="{{ route('admin.settings.account.reset-password', $acc['id']) }}"
+                                                >Reset Password</button>
+                                                <form method="POST" action="{{ route('admin.settings.account.delete', $acc['id']) }}" onsubmit="return confirm('Remove this account?');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-danger-outline btn-sm">
+                                                        @include('partials.icon', ['name' => 'trash']) Delete
+                                                    </button>
+                                                </form>
+                                            </div>
                                         @else
                                             <span class="muted">{{ ! empty($acc['is_special_admin']) ? 'Primary Admin' : 'Current User' }}</span>
                                         @endif
@@ -264,6 +274,33 @@
                 </div>
             </div>
         </section>
+    </div>
+</div>
+
+<div class="modal" id="adminResetPasswordModal" role="dialog" aria-modal="true" aria-labelledby="adminResetPasswordTitle">
+    <div class="modal-card" style="max-width: 460px; background: #fff; border-radius: 14px; padding: 24px 26px; position: relative; box-shadow: 0 20px 50px rgba(15, 41, 66, 0.25);">
+        <button type="button" class="modal-close" data-close-modal aria-label="Close account password reset dialog" style="position: absolute; top: 14px; right: 14px; background: none; border: none; cursor: pointer;">
+            @include('partials.icon', ['name' => 'x'])
+        </button>
+        <h2 id="adminResetPasswordTitle" style="margin: 0 0 6px; font-size: 1.15rem;">Reset Account Password</h2>
+        <p class="subtitle" style="margin: 0 0 14px;">Set a new password for <strong id="adminResetAccountLabel">selected account</strong>. Their active sessions and Sanctum tokens will be signed out.</p>
+
+        <form method="POST" action="" id="adminResetPasswordForm">
+            @csrf
+            <input type="hidden" name="_form" value="admin_account_reset">
+            <div class="form-field">
+                <label for="admin_reset_new_password">New temporary password</label>
+                <input type="password" id="admin_reset_new_password" name="new_password" placeholder="At least 6 characters" minlength="6" required>
+            </div>
+            <div class="form-field">
+                <label for="admin_reset_new_password_confirmation">Confirm new password</label>
+                <input type="password" id="admin_reset_new_password_confirmation" name="new_password_confirmation" placeholder="Re-enter password" minlength="6" required>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px;">
+                <button type="button" class="btn btn-outline btn-sm" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-blue btn-sm">Reset Account Password</button>
+            </div>
+        </form>
     </div>
 </div>
 @endsection

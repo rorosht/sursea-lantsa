@@ -4,21 +4,6 @@
 @section('crumb', 'Dashboard')
 
 @section('content')
-@php
-    $user = session('user');
-    $vesselName = $user['lantsa'] ?? 'Assigned Vessel';
-    $opTrips = \App\Http\Controllers\Controller::tripScheduleRecords($user['lantsa'] ?? null);
-    $opCompletedTrips = count(array_filter($opTrips, fn ($t) => ($t['status'] ?? '') === 'Completed'));
-    $opCheckedInPax = array_sum(array_map(
-        fn ($m) => ($m['status'] ?? '') === 'Checked in' ? (int) ($m['passengers'] ?? 0) : 0,
-        \App\Http\Controllers\Controller::manifestRecords($user['lantsa'] ?? null)
-    ));
-    $opCargoTotal = array_sum(array_map(
-        fn ($c) => in_array($c['status'] ?? '', ['Cancelled', 'Failed'], true) ? 0 : (int) ($c['qty'] ?? 0),
-        \App\Http\Controllers\Controller::cargoRecords($user['lantsa'] ?? null)
-    ));
-@endphp
-
 <div class="page-head">
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
@@ -111,7 +96,7 @@
         </div>
 
         <div class="lantsa-list">
-            @forelse(array_slice(\App\Http\Controllers\Controller::waitlistRecords($user['lantsa'] ?? null), 0, 3) as $wl)
+            @forelse($waitlistPreview as $wl)
                 <div class="lantsa-item">
                     <div>
                         <strong>#{{ $wl['position'] }} · {{ $wl['name'] }} ({{ $wl['passengers'] }} {{ (int) $wl['passengers'] === 1 ? 'passenger' : 'passengers' }})</strong>
@@ -129,7 +114,7 @@
         <h2>Daily summary</h2>
         <p class="subtitle">Today’s operational snapshot for {{ $vesselName }}.</p>
         <dl class="daily-list">
-            <div><dt>Trips completed</dt><dd>{{ $opCompletedTrips }} / {{ count($opTrips) }}</dd></div>
+            <div><dt>Trips completed</dt><dd>{{ $opCompletedTrips }} / {{ $opTripsCount }}</dd></div>
             <div><dt>Passengers checked in</dt><dd>{{ $opCheckedInPax }}</dd></div>
             <div><dt>Cargo registered</dt><dd>{{ $opCargoTotal }}</dd></div>
         </dl>

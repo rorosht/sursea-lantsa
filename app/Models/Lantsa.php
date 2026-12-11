@@ -17,6 +17,7 @@ class Lantsa extends Model
         'seats',
         'cargo_limit',
         'fare',
+        'cargo_fee',
         'status',
     ];
 

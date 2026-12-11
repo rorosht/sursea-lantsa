@@ -76,7 +76,7 @@
                         id="qrScannedInput"
                         name="ref"
                         value=""
-                        placeholder="Scan QR ticket or enter reference code (e.g. 1000-00001)"
+                        placeholder="Scan QR ticket or enter reference code (e.g. 1000-00099)"
                         required
                     >
                 </div>

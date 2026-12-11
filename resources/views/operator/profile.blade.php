@@ -92,7 +92,8 @@
                     </div>
                     <div class="form-field">
                         <label for="contact">Contact number</label>
-                        <input type="tel" id="contact" name="contact" value="{{ old('contact', $profile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" required>
+                        <input type="tel" id="contact" name="contact" value="{{ old('contact', $profile['contact']) }}" placeholder="e.g. 09171234567 or +639171234567" pattern="(?:\+63|63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}" title="Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567)" class="{{ $errors->has('contact') ? 'is-invalid' : '' }}" required>
+                        <span class="field-error">@error('contact'){{ $message }}@enderror</span>
                     </div>
                 </div>
 
@@ -234,7 +235,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse(session('operator_activity_log', []) as $log)
+                    @forelse($activityLogs ?? [] as $log)
                         <tr>
                             <td>{{ $log['time'] }}</td>
                             <td><span class="badge blue">{{ $log['module'] }}</span></td>

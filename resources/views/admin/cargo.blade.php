@@ -98,39 +98,6 @@
             </div>
         </div>
 
-        @php
-            $cargoVessels = [];
-            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
-                if (($v['status'] ?? '') === 'Active' && ! in_array($v['lantsa'], $cargoVessels, true)) {
-                    $cargoVessels[] = $v['lantsa'];
-                }
-            }
-            if (empty($cargoVessels)) {
-                $cargoVessels = ['MV Isla Norte', 'MV Marajaw', 'M/B Nonoc Express', 'M/B Alona Waves', 'M/B Island Voyager'];
-            }
-
-            $cargoRoutes = [];
-            foreach (\App\Http\Controllers\Controller::tripScheduleRecords() as $t) {
-                if (! empty($t['route']) && ! in_array($t['route'], $cargoRoutes, true)) {
-                    $cargoRoutes[] = $t['route'];
-                }
-            }
-            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
-                if (! empty($v['route']) && ! in_array($v['route'], $cargoRoutes, true)) {
-                    $cargoRoutes[] = $v['route'];
-                }
-            }
-            if (empty($cargoRoutes)) {
-                $cargoRoutes = [
-                    'Dinagat → Surigao City',
-                    'Surigao City → Dinagat',
-                    'Surigao City → Cabungaan',
-                    'Surigao City → Cagdianao',
-                    'Libjo → Surigao City',
-                ];
-            }
-        @endphp
-
         <div class="form-two">
             <div class="form-field">
                 <label for="lantsa">Assigned lantsa</label>

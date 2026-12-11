@@ -153,12 +153,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.auth-grid-3 .auth-field input[type="file"] {
-    padding: 10px 8px;
-    font-size: 0.78rem;
-    height: 44px;
-    box-sizing: border-box;
-}
 .auth-field {
     margin-bottom: 16px;
 }
@@ -169,22 +163,70 @@
     margin-bottom: 6px;
     color: var(--navy);
 }
-.auth-field input {
+.auth-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.auth-field select {
     width: 100%;
-    padding: 13px 14px;
+    height: 46px;
+    padding: 0 14px;
+    line-height: 1.25;
+    box-sizing: border-box;
     border: 1px solid var(--line-strong);
     border-radius: 10px;
     background: #fcfdfe;
     transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
-.auth-field input:hover {
+.auth-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+.auth-field select:hover {
     border-color: #9cb6cf;
 }
-.auth-field input:focus {
+.auth-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.auth-field select:focus {
     border-color: var(--blue);
     background: var(--white);
     box-shadow: 0 0 0 3px var(--ring);
     outline: none;
+}
+.auth-grid-3 .auth-field input[type="file"] {
+    width: 100%;
+    height: 46px;
+    padding: 6px 8px;
+    line-height: 32px;
+    font-size: 0.76rem;
+    color: var(--muted);
+    box-sizing: border-box;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: #fcfdfe;
+    cursor: pointer;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.auth-grid-3 .auth-field input[type="file"]:hover {
+    border-color: #9cb6cf;
+}
+.auth-grid-3 .auth-field input[type="file"]:focus {
+    border-color: var(--blue);
+    background: var(--white);
+    box-shadow: 0 0 0 3px var(--ring);
+    outline: none;
+}
+.auth-grid-3 .auth-field input[type="file"]::file-selector-button {
+    height: 32px;
+    padding: 0 8px;
+    margin-right: 8px;
+    border: 1px solid var(--blue-border);
+    border-radius: 7px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.auth-grid-3 .auth-field input[type="file"]::file-selector-button:hover {
+    background: #d8e9f8;
+    border-color: var(--blue);
 }
 .auth-card .alert.error-box {
     border: 1px solid var(--red-border);
@@ -251,14 +293,32 @@
     margin-top: 34px;
     font-weight: 500;
 }
+.switch-link + .switch-link {
+    margin-top: 8px;
+}
 .switch-link a {
     margin-left: 6px;
     text-decoration: underline;
     color: var(--blue);
     transition: color 0.15s ease;
 }
+.switch-link-solo a {
+    margin-left: 0;
+}
 .switch-link a:hover {
     color: var(--teal);
+}
+.switch-links-row {
+    margin-top: 34px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+.switch-links-row .switch-link {
+    margin: 0;
+    font-size: 0.92rem;
 }
 .demo-box {
     margin-top: 30px;

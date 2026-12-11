@@ -4,6 +4,12 @@
 @section('crumb', 'Lantsa & Routes')
 
 @section('content')
+<datalist id="adminPlacesList">
+    @foreach($places ?? [] as $place)
+        <option value="{{ $place }}"></option>
+    @endforeach
+</datalist>
+
 <div class="page-head">
     <div>
         <p class="eyebrow">ADMIN MANAGEMENT</p>
@@ -78,6 +84,17 @@
 
         <div class="form-two">
             <div class="form-field">
+                <label for="origin">Origin</label>
+                <input type="text" id="origin" name="origin" list="adminPlacesList" value="{{ old('origin') }}" placeholder="e.g. Surigao City" required>
+            </div>
+            <div class="form-field">
+                <label for="destination">Destination</label>
+                <input type="text" id="destination" name="destination" list="adminPlacesList" value="{{ old('destination') }}" placeholder="e.g. Dinagat" required>
+            </div>
+        </div>
+
+        <div class="form-two">
+            <div class="form-field">
                 <label for="type">Lantsa type</label>
                 <select id="type" name="type" class="input-select" style="width: 100%;" required>
                     <option value="Passenger & Cargo" @selected(old('type', 'Passenger & Cargo') === 'Passenger & Cargo')>Passenger &amp; Cargo</option>
@@ -86,19 +103,19 @@
                 </select>
             </div>
             <div class="form-field">
-                <label for="route">Assigned route</label>
-                <input type="text" id="route" name="route" value="{{ old('route') }}" placeholder="e.g. Surigao City → Dinagat" required>
+                <label for="port">Primary port / pier</label>
+                <input type="text" id="port" name="port" value="{{ old('port', 'Surigao City Port') }}" required>
             </div>
         </div>
 
         <div class="form-two">
             <div class="form-field">
-                <label for="seats">Passenger seat capacity (0 if Cargo Only)</label>
-                <input type="number" id="seats" name="seats" min="0" max="200" value="{{ old('seats', 40) }}" required>
+                <label for="seats">Passenger seat capacity</label>
+                <input type="number" id="seats" name="seats" min="0" max="200" data-default-value="40" value="{{ old('seats', 40) }}" required>
             </div>
             <div class="form-field">
-                <label for="port">Primary port / pier</label>
-                <input type="text" id="port" name="port" value="{{ old('port', 'Surigao City Port') }}" required>
+                <label for="cargo_capacity">Cargo capacity (items)</label>
+                <input type="number" id="cargo_capacity" name="cargo_capacity" min="0" max="500" data-default-value="60" value="{{ old('cargo_capacity', 60) }}" required>
             </div>
         </div>
 

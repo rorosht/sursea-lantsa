@@ -7,11 +7,13 @@ use App\Models\Cargo;
 use App\Models\Lantsa;
 use App\Models\Manifest;
 use App\Models\PassengerTransaction;
+use App\Models\PasswordResetToken;
 use App\Models\RouteRequest;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -50,7 +52,9 @@ class SurseaSystemTest extends TestCase
         return User::where('username', 'admin')->firstOrFail();
     }
 
-    private function makePassenger(string $username = 'juan'): User
+    private static int $passengerContactSeq = 1000000;
+
+    private function makePassenger(string $username = 'juan', ?string $contact = null): User
     {
         return User::create([
             'username' => $username,
@@ -58,7 +62,7 @@ class SurseaSystemTest extends TestCase
             'email' => $username.'@example.com',
             'password' => 'secret123',
             'role' => 'passenger',
-            'contact' => '09170000000',
+            'contact' => $contact ?? '0917'.str_pad((string) (++self::$passengerContactSeq), 7, '0', STR_PAD_LEFT),
             'approved' => true,
             'application_status' => 'Approved',
         ]);
@@ -78,6 +82,18 @@ class SurseaSystemTest extends TestCase
             'approved' => true,
             'application_status' => 'Approved',
         ]);
+    }
+
+    /**
+     * @return array<string, UploadedFile>
+     */
+    private function fakeOperatorDocuments(): array
+    {
+        return [
+            'business_permit' => UploadedFile::fake()->create('business-permit.pdf', 500, 'application/pdf'),
+            'government_id' => UploadedFile::fake()->create('gov-id.pdf', 400, 'application/pdf'),
+            'vessel_registration' => UploadedFile::fake()->create('vessel-reg.pdf', 600, 'application/pdf'),
+        ];
     }
 
     private function makeTrip(string $code, string $vesselName, int $capacity = 40, string $status = 'Available'): Trip
@@ -1337,6 +1353,7 @@ class SurseaSystemTest extends TestCase
             'contact' => '09171111111',
             'business' => 'SURGAT',
             'lantsa' => 'ZABALA-LANTSA',
+            'documents' => $this->fakeOperatorDocuments(),
         ])->assertRedirect();
 
         // Register Operator #2 -> id = 3, app_id = OP-2026-002 (numeric suffix 2 collided with op_one's DB id 2!)
@@ -1349,6 +1366,7 @@ class SurseaSystemTest extends TestCase
             'contact' => '09172222222',
             'business' => 'QWerty',
             'lantsa' => 'EARL-LANTSA',
+            'documents' => $this->fakeOperatorDocuments(),
         ])->assertRedirect();
 
         $op1 = User::where('username', 'op_one')->firstOrFail();
@@ -1469,6 +1487,7 @@ class SurseaSystemTest extends TestCase
                 'contact' => '09171234567',
                 'business' => 'Gamma Lines',
                 'lantsa' => 'mv unique',
+                'documents' => $this->fakeOperatorDocuments(),
             ])
             ->assertRedirect('/register')
             ->assertSessionHasErrors('lantsa');
@@ -1756,7 +1775,11 @@ class SurseaSystemTest extends TestCase
         $this->withSession($this->sessionFor($admin))
             ->get('/admin/reports')
             ->assertOk()
-            ->assertSee('50% completed (1 of 2)');
+            ->assertDontSee('Trip completion rate')
+            ->assertSee('Crossing Operations & Revenue Report')
+            ->assertSee('TS-608')
+            ->assertSee('₱525')
+            ->assertSee('aria-label="Filter by operator"', false);
     }
 
     public function test_route_board_displays_real_origin_and_notifications_do_not_mute_future_alerts(): void
@@ -2050,12 +2073,12 @@ class SurseaSystemTest extends TestCase
                 'name' => 'Juan Valid',
                 'username' => 'val_pax',
                 'email' => 'val_pax@example.com',
-                'contact' => '+63 917 555 0100',
+                'contact' => '+63 917 555 0199',
                 'emergency_contact' => '0918-234-5678',
             ])
             ->assertRedirect('/profile?tab=settings')
             ->assertSessionHasNoErrors();
-        $this->assertSame('+639175550100', $passenger->fresh()->contact);
+        $this->assertSame('+639175550199', $passenger->fresh()->contact);
 
         // Operator cargo & profile & trip time validation
         $this->flushSession();
@@ -2708,7 +2731,7 @@ class SurseaSystemTest extends TestCase
                 'origin' => 'Surigao City',
                 'destination' => 'Basilisa',
                 'port' => 'Surigao City Port',
-                'type' => 'Cargo Only',
+                'type' => 'Passenger & Cargo',
                 'fare' => '₱150.00',
                 'cargo_fee' => '₱25.00',
                 'status' => 'Active',
@@ -3365,16 +3388,18 @@ class SurseaSystemTest extends TestCase
         $this->assertStringContainsString('Surigao City → Dinagat', $opCsv);
         $this->assertStringContainsString('350.00', $opCsv);
 
-        // Admin CSV starts with UTF-8 BOM and includes Operator & Route revenue sections
+        // Admin CSV starts with UTF-8 BOM and exports the unified Crossing Operations & Revenue table
         $adminCsv = $this->withSession($this->sessionFor($admin))
             ->get('/admin/reports/export?period=weekly')
             ->assertOk()
             ->streamedContent();
 
         $this->assertStringStartsWith("\xEF\xBB\xBF", $adminCsv);
-        $this->assertStringContainsString('OPERATOR OPERATIONS & REVENUE', $adminCsv);
-        $this->assertStringContainsString('ROUTE ACTIVITY & REVENUE', $adminCsv);
+        $this->assertStringContainsString('CROSSING OPERATIONS & REVENUE REPORT', $adminCsv);
+        $this->assertStringContainsString('TS-990', $adminCsv);
+        $this->assertStringContainsString('MV OpsRep', $adminCsv);
         $this->assertStringContainsString('350.00', $adminCsv);
+        $this->assertStringNotContainsString('Completion Rate', $adminCsv);
     }
 
     public function test_arrival_time_seat_layout_assignment_qr_empty_state_and_trip_filters(): void
@@ -3531,5 +3556,1923 @@ class SurseaSystemTest extends TestCase
         $this->withSession($this->sessionFor($admin))
             ->get('/admin/cargo?trip='.$trip->code)
             ->assertOk();
+    }
+
+    public function test_legal_pages_forgot_password_modal_and_admin_dashboard_filters(): void
+    {
+        // Legal pages load cleanly and public header shows capitalized "Log in"
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('>Log in<', false)
+            ->assertSee('/privacy-policy')
+            ->assertSee('/terms-of-service');
+
+        $this->get('/privacy-policy')
+            ->assertOk()
+            ->assertSee('Privacy Policy');
+
+        $this->get('/terms-of-service')
+            ->assertOk()
+            ->assertSee('Terms of Service');
+
+        // Login page exposes accessible password recovery modal trigger instead of dead "#" link
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('data-open-modal="forgotPasswordModal"', false)
+            ->assertSee('Password Recovery');
+
+        // Admin dashboard route & period filters dynamically scope vessels and trips
+        $admin = $this->admin();
+        Lantsa::create([
+            'code' => 'LR-91',
+            'lantsa' => 'MV Filter Alpha',
+            'operator' => 'Alpha Shipping',
+            'type' => 'Passenger & Cargo',
+            'route' => 'Surigao City → Dinagat',
+            'seats' => 40,
+            'port' => 'Surigao Port',
+            'status' => 'Active',
+        ]);
+        Lantsa::create([
+            'code' => 'LR-92',
+            'lantsa' => 'MV Filter Beta',
+            'operator' => 'Beta Shipping',
+            'type' => 'Passenger & Cargo',
+            'route' => 'Surigao City → Cabungaan',
+            'seats' => 30,
+            'port' => 'Surigao Port',
+            'status' => 'Active',
+        ]);
+
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/dashboard?route='.urlencode('Surigao City → Dinagat').'&period=weekly')
+            ->assertOk()
+            ->assertSee('MV Filter Alpha')
+            ->assertDontSee('MV Filter Beta')
+            ->assertSee('Weekly report');
+    }
+
+    public function test_passenger_and_operator_can_recover_accounts_with_verified_reset_token(): void
+    {
+        $passenger = $this->makePassenger('recover_pax', '09170000000');
+        $oldToken = $passenger->createToken('sursea-passenger', $passenger->sanctumAbilities())->plainTextToken;
+
+        $this->get('/forgot-password')
+            ->assertOk()
+            ->assertSee('Password Recovery');
+
+        // Wrong mobile number is rejected without issuing any token
+        $this->post('/forgot-password', [
+            '_form' => 'forgot_password',
+            'username' => 'recover_pax',
+            'email' => 'recover_pax@example.com',
+            'contact' => '09998887777',
+        ])->assertSessionHasErrors('recovery');
+
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => 'recover_pax@example.com',
+        ]);
+
+        // Matching username + email + canonicalized +63 mobile issues hashed token & redirects to reset form
+        $verifyResponse = $this->post('/forgot-password', [
+            '_form' => 'forgot_password',
+            'username' => 'recover_pax',
+            'email' => 'recover_pax@example.com',
+            'contact' => '+639170000000',
+        ]);
+
+        $redirectLocation = (string) $verifyResponse->headers->get('Location');
+        $verifyResponse->assertRedirect();
+        $this->assertStringContainsString('/reset-password/', $redirectLocation);
+        $this->assertDatabaseHas('password_reset_tokens', [
+            'email' => 'recover_pax@example.com',
+        ]);
+
+        $path = parse_url($redirectLocation, PHP_URL_PATH) ?: '';
+        $plainToken = basename($path);
+
+        $this->get($redirectLocation)
+            ->assertOk()
+            ->assertSee('Set New Password');
+
+        // Completing reset updates password, revokes Sanctum tokens, and consumes reset token
+        $this->post('/reset-password', [
+            'token' => $plainToken,
+            'email' => 'recover_pax@example.com',
+            'password' => 'newpass123',
+            'password_confirmation' => 'newpass123',
+        ])->assertRedirect('/login?role=passenger')
+            ->assertSessionHas('status');
+
+        $passenger->refresh();
+        $this->assertTrue(Hash::check('newpass123', $passenger->password));
+        $this->assertSame(0, PersonalAccessToken::where('tokenable_id', $passenger->id)->count());
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => 'recover_pax@example.com',
+        ]);
+
+        // Reusing a consumed token fails cleanly
+        $this->get('/reset-password/'.$plainToken.'?email=recover_pax@example.com')
+            ->assertRedirect('/forgot-password')
+            ->assertSessionHasErrors('recovery');
+
+        // Passenger logs in with the new password
+        $this->post('/login', [
+            'role' => 'passenger',
+            'username' => 'recover_pax',
+            'password' => 'newpass123',
+        ])->assertRedirect('/')
+            ->assertSessionHas('user.username', 'recover_pax');
+
+        Cache::flush();
+        $this->flushSession();
+
+        // Operator with registered phone can recover via /forgot-password too
+        $operator = $this->makeOperator('recover_op', 'MV Recovery');
+        $operator->update(['contact' => '09181112233']);
+
+        $opVerify = $this->post('/forgot-password', [
+            '_form' => 'forgot_password',
+            'username' => 'recover_op',
+            'email' => 'recover_op@example.com',
+            'contact' => '09181112233',
+        ]);
+        $opRedirect = (string) $opVerify->headers->get('Location');
+        $opToken = basename(parse_url($opRedirect, PHP_URL_PATH) ?: '');
+
+        $this->post('/reset-password', [
+            'token' => $opToken,
+            'email' => 'recover_op@example.com',
+            'password' => 'opnewpass123',
+            'password_confirmation' => 'opnewpass123',
+        ])->assertRedirect('/login?role=operator');
+
+        $this->post('/login', [
+            'role' => 'operator',
+            'username' => 'recover_op',
+            'password' => 'opnewpass123',
+        ])->assertRedirect('/operator/dashboard')
+            ->assertSessionHas('user.role', 'operator');
+
+        $this->flushSession();
+        Cache::flush();
+
+        // Expired token is rejected and deleted
+        PasswordResetToken::updateOrCreate(
+            ['email' => 'recover_pax@example.com'],
+            ['token' => Hash::make('expired-token-value'), 'created_at' => now()->subMinutes(61)]
+        );
+        $this->post('/reset-password', [
+            'token' => 'expired-token-value',
+            'email' => 'recover_pax@example.com',
+            'password' => 'another123',
+            'password_confirmation' => 'another123',
+        ])->assertRedirect('/forgot-password')
+            ->assertSessionHasErrors('recovery');
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => 'recover_pax@example.com',
+        ]);
+
+        // Account without a mobile number on file directs user to admin reset
+        $noPhoneOp = $this->makeOperator('no_phone_op', 'MV No Phone');
+        $noPhoneOp->update(['contact' => '']);
+        $this->post('/forgot-password', [
+            '_form' => 'forgot_password',
+            'username' => 'no_phone_op',
+            'email' => 'no_phone_op@example.com',
+            'contact' => '09171234567',
+        ])->assertSessionHasErrors('recovery');
+
+        // Admin cannot be reset through the public forgot-password endpoint
+        $admin = $this->admin();
+        $admin->update(['contact' => '09175554444']);
+        $this->post('/forgot-password', [
+            '_form' => 'forgot_password',
+            'username' => $admin->username,
+            'email' => $admin->email,
+            'contact' => '09175554444',
+        ])->assertSessionHasErrors('recovery');
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => strtolower($admin->email),
+        ]);
+        $this->assertNotEmpty($oldToken);
+    }
+
+    public function test_admin_can_reset_passenger_and_operator_passwords_from_settings(): void
+    {
+        $admin = $this->admin();
+        $operator = $this->makeOperator('assist_op', 'MV Assist');
+        $operator->createToken('sursea-operator', $operator->sanctumAbilities());
+        $accountCode = 'ACC-'.str_pad((string) $operator->id, 3, '0', STR_PAD_LEFT);
+
+        // Settings page exposes Reset Password triggers on non-admin accounts
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/settings?tab=accounts')
+            ->assertOk()
+            ->assertSee('data-admin-reset-account', false);
+
+        // Admin resets operator password; old Sanctum tokens are revoked
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings/account/'.$accountCode.'/reset-password', [
+                '_form' => 'admin_account_reset',
+                'new_password' => 'adminset123',
+                'new_password_confirmation' => 'adminset123',
+            ])->assertRedirect('/admin/settings')
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status');
+
+        $operator->refresh();
+        $this->assertTrue(Hash::check('adminset123', $operator->password));
+        $this->assertSame(0, PersonalAccessToken::where('tokenable_id', $operator->id)->count());
+
+        // Primary special admin cannot be reset through account reset endpoint
+        $adminCode = 'ACC-'.str_pad((string) $admin->id, 3, '0', STR_PAD_LEFT);
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings/account/'.$adminCode.'/reset-password', [
+                '_form' => 'admin_account_reset',
+                'new_password' => 'blocked123',
+                'new_password_confirmation' => 'blocked123',
+            ])->assertRedirect('/admin/settings')
+            ->assertSessionHasErrors('account');
+
+        // Operator can log in using the admin-reset password
+        $this->flushSession();
+        $this->post('/login', [
+            'role' => 'operator',
+            'username' => 'assist_op',
+            'password' => 'adminset123',
+        ])->assertRedirect('/operator/dashboard')
+            ->assertSessionHas('user.username', 'assist_op');
+    }
+
+    public function test_admin_separated_origin_destination_route_works_with_passenger_search(): void
+    {
+        $admin = $this->admin();
+        $this->makeOperator('socorro_op', 'MV Socorro Star');
+
+        // Admin lantsa-routes page exposes separated Origin & Destination inputs with datalist
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/lantsa-routes')
+            ->assertOk()
+            ->assertSee('name="origin"', false)
+            ->assertSee('name="destination"', false)
+            ->assertSee('id="adminPlacesList"', false);
+
+        // Identical origin and destination are rejected
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/lantsa-routes', [
+                'lantsa' => 'MV Socorro Star',
+                'operator' => 'Socorro_op Shipping',
+                'type' => 'Passenger & Cargo',
+                'origin' => 'Surigao City',
+                'destination' => 'Surigao City',
+                'seats' => 40,
+                'port' => 'Surigao City Port',
+            ])->assertRedirect('/admin/lantsa-routes')
+            ->assertSessionHasErrors('destination');
+
+        // Valid separated origin & destination store canonical "Origin → Destination" route
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/lantsa-routes', [
+                'lantsa' => 'MV Socorro Star',
+                'operator' => 'Socorro_op Shipping',
+                'type' => 'Passenger & Cargo',
+                'origin' => 'Surigao City',
+                'destination' => 'Socorro',
+                'seats' => 40,
+                'port' => 'Surigao City Port',
+            ])->assertRedirect('/admin/lantsa-routes')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('lantsas', [
+            'lantsa' => 'MV Socorro Star',
+            'route' => 'Surigao City → Socorro',
+        ]);
+
+        Trip::create([
+            'code' => 'TS-995',
+            'departure' => '09:30 AM',
+            'arrival' => '11:00 AM',
+            'date' => date('M d, Y'),
+            'route' => 'Surigao City → Socorro',
+            'port' => 'Surigao City Port',
+            'lantsa' => 'MV Socorro Star',
+            'operator' => 'Socorro_op Shipping',
+            'capacity' => 40,
+            'reserved' => 0,
+            'seats_left' => '40 left',
+            'cargo_count' => 0,
+            'status' => 'Available',
+            'op_status' => 'Available',
+        ]);
+
+        Trip::create([
+            'code' => 'TS-996',
+            'departure' => '10:30 AM',
+            'arrival' => '12:00 PM',
+            'date' => date('M d, Y'),
+            'route' => 'Surigao City → Dinagat',
+            'port' => 'Surigao City Port',
+            'lantsa' => 'MV Dinagat Wave',
+            'operator' => 'Dinagat Shipping',
+            'capacity' => 30,
+            'reserved' => 0,
+            'seats_left' => '30 left',
+            'cargo_count' => 0,
+            'status' => 'Available',
+            'op_status' => 'Available',
+        ]);
+
+        Trip::create([
+            'code' => 'TS-997',
+            'departure' => '11:00 AM',
+            'arrival' => '12:30 PM',
+            'date' => date('M d, Y'),
+            'route' => 'Surigao City Port → Basilisa',
+            'port' => 'Surigao City Port',
+            'lantsa' => 'MV Basilisa Runner',
+            'operator' => 'Basilisa Shipping',
+            'capacity' => 30,
+            'reserved' => 0,
+            'seats_left' => '30 left',
+            'cargo_count' => 0,
+            'status' => 'Available',
+            'op_status' => 'Available',
+        ]);
+
+        Trip::create([
+            'code' => 'TS-998',
+            'departure' => '01:00 PM',
+            'arrival' => '02:30 PM',
+            'date' => date('M d, Y'),
+            'route' => 'Socorro → Surigao City',
+            'port' => 'Surigao City Port',
+            'lantsa' => 'MV Socorro Return',
+            'operator' => 'Socorro_op Shipping',
+            'capacity' => 30,
+            'reserved' => 0,
+            'seats_left' => '30 left',
+            'cargo_count' => 0,
+            'status' => 'Available',
+            'op_status' => 'Available',
+        ]);
+
+        // Schedules page exposes text search inputs with datalist suggestions
+        $this->flushSession();
+        $this->get('/schedules')
+            ->assertOk()
+            ->assertSee('list="schedulePlacesList"', false)
+            ->assertSee('name="from"', false)
+            ->assertSee('name="to"', false);
+
+        // Flexible origin matching: "surigao city", "Surigao City Port", and "Surigao" all match outgoing routes without matching return trips
+        foreach (['surigao city', 'Surigao City Port', 'Surigao'] as $originQuery) {
+            $this->get('/schedules?from='.urlencode($originQuery))
+                ->assertOk()
+                ->assertSee('MV Socorro Star')
+                ->assertSee('MV Basilisa Runner')
+                ->assertDontSee('MV Socorro Return');
+        }
+
+        // Destination "Surigao City Port" matches return trip "Socorro -> Surigao City"
+        $this->get('/schedules?to='.urlencode('Surigao City Port'))
+            ->assertOk()
+            ->assertSee('MV Socorro Return')
+            ->assertDontSee('MV Socorro Star');
+
+        // Passenger search with separated From & To matches TS-995 accurately
+        $this->get('/schedules?from=Surigao+City&to=Socorro')
+            ->assertOk()
+            ->assertSee('MV Socorro Star')
+            ->assertDontSee('MV Dinagat Wave');
+
+        $this->get('/schedules?from=Surigao+City&to=Dinagat')
+            ->assertOk()
+            ->assertSee('MV Dinagat Wave')
+            ->assertDontSee('MV Socorro Star');
+
+        // Admin Reports operator dropdown scopes crossings and KPI revenue dynamically
+        Manifest::create([
+            'ref' => '1000-09955', 'trip_code' => 'TS-995', 'name' => 'Socorro Pax', 'contact' => '09171234567',
+            'route' => 'Surigao City → Socorro', 'date' => date('M d, Y'), 'lantsa' => 'MV Socorro Star',
+            'passengers' => 3, 'cargo_qty' => 0, 'cargo_desc' => 'None', 'total' => 450, 'status' => 'Reserved',
+        ]);
+        Manifest::create([
+            'ref' => '1000-09956', 'trip_code' => 'TS-996', 'name' => 'Dinagat Pax', 'contact' => '09171234568',
+            'route' => 'Surigao City → Dinagat', 'date' => date('M d, Y'), 'lantsa' => 'MV Dinagat Wave',
+            'passengers' => 1, 'cargo_qty' => 0, 'cargo_desc' => 'None', 'total' => 150, 'status' => 'Reserved',
+        ]);
+
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/reports?period=daily&operator='.urlencode('MV Socorro Star'))
+            ->assertOk()
+            ->assertSee('TS-995')
+            ->assertSee('₱450')
+            ->assertDontSee('TS-996');
+    }
+
+    public function test_operator_route_service_type_disables_and_normalizes_passenger_and_cargo_fees(): void
+    {
+        $admin = $this->admin();
+        $operator = $this->makeOperator('feetype_op', 'MV FeeType');
+
+        // 1. Cargo Only request succeeds without passenger fare and normalizes fare to N/A (0 on promotion)
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/request', [
+                '_form' => 'op_request_route',
+                'origin' => 'Surigao City',
+                'destination' => 'Nonoc Island',
+                'port' => 'Nonoc Port',
+                'cargo_fee' => '₱30 / item',
+                'type' => 'Cargo Only',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $cargoReq = RouteRequest::where('lantsa', 'MV FeeType')
+            ->where('type', 'Cargo Only')
+            ->firstOrFail();
+        $this->assertSame('N/A', $cargoReq->fare);
+        $this->assertSame('₱30 / item', $cargoReq->cargo_fee);
+        $this->assertSame(0, (int) $cargoReq->seats);
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/route-requests/'.$cargoReq->code.'/decide', ['decision' => 'Approved'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('lantsas', [
+            'code' => 'LR-'.$cargoReq->code,
+            'type' => 'Cargo Only',
+            'fare' => 0,
+            'seats' => 0,
+        ]);
+
+        // 2. Passenger Only request succeeds without cargo fee and normalizes cargo_fee to N/A (0 items on promotion)
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/request', [
+                '_form' => 'op_request_route',
+                'origin' => 'Surigao City',
+                'destination' => 'Hanigad Island',
+                'port' => 'Hanigad Port',
+                'fare' => '₱180',
+                'type' => 'Passenger Only',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $paxReq = RouteRequest::where('lantsa', 'MV FeeType')
+            ->where('type', 'Passenger Only')
+            ->firstOrFail();
+        $this->assertSame('₱180', $paxReq->fare);
+        $this->assertSame('N/A', $paxReq->cargo_fee);
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/route-requests/'.$paxReq->code.'/decide', ['decision' => 'Approved'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('lantsas', [
+            'code' => 'LR-'.$paxReq->code,
+            'type' => 'Passenger Only',
+            'fare' => 180,
+            'cargo_limit' => '0 items',
+        ]);
+
+        // 3. Editing an approved Cargo Only route to Passenger Only omits cargo_fee cleanly
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => 'LR-'.$cargoReq->code,
+                'origin' => 'Surigao City',
+                'destination' => 'Nonoc Island',
+                'port' => 'Nonoc Port',
+                'fare' => '₱170',
+                'type' => 'Passenger Only',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('lantsas', [
+            'code' => 'LR-'.$cargoReq->code,
+            'type' => 'Passenger Only',
+            'fare' => 170,
+            'cargo_limit' => '0 items',
+        ]);
+
+        // 4. Passenger & Cargo still requires both fees
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/request', [
+                '_form' => 'op_request_route',
+                'origin' => 'Surigao City',
+                'destination' => 'Hikdop Island',
+                'port' => 'Hikdop Port',
+                'type' => 'Passenger & Cargo',
+            ])->assertSessionHasErrors(['fare', 'cargo_fee']);
+    }
+
+    public function test_updating_route_service_type_syncs_open_trip_schedules(): void
+    {
+        $operator = $this->makeOperator('sync_op', 'MV Sync Express');
+
+        $lantsaRoute = Lantsa::create([
+            'code' => 'LR-SYNC-01',
+            'lantsa' => 'MV Sync Express',
+            'operator' => 'Sync_op Shipping',
+            'type' => 'Cargo Only',
+            'route' => 'Surigao City → Dinagat',
+            'port' => 'Surigao City Port',
+            'seats' => 0,
+            'cargo_limit' => '60 items',
+            'fare' => 0,
+            'status' => 'Active',
+        ]);
+
+        // Schedule an open Cargo Only crossing and a historical Completed crossing on the same route
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule', [
+                '_form' => 'op_add_trip',
+                'route' => 'Surigao City → Dinagat|Surigao City Port',
+                'departure' => '09:00 AM',
+                'arrival' => '10:30 AM',
+            ])->assertRedirect('/operator/trip-schedule');
+
+        $openTrip = Trip::where('lantsa', 'MV Sync Express')->firstOrFail();
+        $this->assertSame(0, (int) $openTrip->capacity);
+        $this->assertSame('Cargo Only', $openTrip->status);
+
+        $completedTrip = Trip::create([
+            'code' => 'TS-SYNC-DONE',
+            'departure' => '06:00 AM',
+            'arrival' => '07:30 AM',
+            'date' => date('M d, Y'),
+            'route' => 'Surigao City → Dinagat',
+            'port' => 'Surigao City Port',
+            'lantsa' => 'MV Sync Express',
+            'operator' => 'Sync_op Shipping',
+            'capacity' => 0,
+            'reserved' => 0,
+            'seats_left' => 'Cargo Only',
+            'cargo_count' => 0,
+            'status' => 'Completed',
+            'op_status' => 'Completed',
+        ]);
+
+        // Update route service type to Passenger & Cargo -> open trip updates to Available (40 seats), completed trip stays untouched
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => $lantsaRoute->code,
+                'origin' => 'Surigao City',
+                'destination' => 'Dinagat',
+                'port' => 'Surigao City Port',
+                'fare' => '₱150',
+                'cargo_fee' => '₱25 / item',
+                'type' => 'Passenger & Cargo',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $openTrip->refresh();
+        $completedTrip->refresh();
+        $this->assertSame(40, (int) $openTrip->capacity);
+        $this->assertSame('Available', $openTrip->status);
+        $this->assertSame('Available', $openTrip->op_status);
+        $this->assertSame('40 left', $openTrip->seats_left);
+        $this->assertSame(0, (int) $completedTrip->capacity);
+        $this->assertSame('Completed', $completedTrip->status);
+
+        // Passenger schedules immediately reflect Reserve Seat on the synced trip
+        $this->flushSession();
+        $this->get('/schedules?from=Surigao+City&to=Dinagat')
+            ->assertOk()
+            ->assertSee('MV Sync Express')
+            ->assertSee('40 / 40 seats left')
+            ->assertSee('Reserve Seat');
+
+        // Switching the unbooked route back to Cargo Only converts the open trip back to Cargo Only
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => $lantsaRoute->code,
+                'origin' => 'Surigao City',
+                'destination' => 'Dinagat',
+                'port' => 'Surigao City Port',
+                'cargo_fee' => '₱25 / item',
+                'type' => 'Cargo Only',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $openTrip->refresh();
+        $this->assertSame(0, (int) $openTrip->capacity);
+        $this->assertSame('Cargo Only', $openTrip->status);
+        $this->assertSame('Cargo Only', $openTrip->op_status);
+        $this->assertSame('Cargo Only', $openTrip->seats_left);
+    }
+
+    public function test_route_service_sync_works_for_multiple_operators_legacy_arrows_and_renamed_routes(): void
+    {
+        $operatorA = $this->makeOperator('op_alpha_sync', 'MV Alpha Sync');
+        $operatorB = $this->makeOperator('op_beta_sync', 'MV Beta Sync');
+
+        // Operator A has legacy ASCII arrow route (Surigao -> Dinagat) on a RouteRequest
+        $reqA = RouteRequest::create([
+            'code' => 'RR-MULTI-A',
+            'user_id' => $operatorA->id,
+            'business' => 'Alpha Sync Shipping',
+            'operator' => 'Alpha',
+            'lantsa' => 'MV Alpha Sync',
+            'route' => 'Surigao -> Dinagat',
+            'port' => 'Dinagat Port',
+            'fare' => '₱150',
+            'cargo_fee' => '₱25 / item',
+            'type' => 'Cargo Only',
+            'seats' => 0,
+            'status' => 'Approved',
+            'operator_status' => 'Active',
+        ]);
+
+        $tripA = Trip::create([
+            'code' => 'TS-MULTI-A',
+            'departure' => '08:00 AM',
+            'arrival' => '09:30 AM',
+            'date' => date('M d, Y'),
+            'route' => 'Surigao -> Dinagat',
+            'port' => 'Dinagat Port',
+            'lantsa' => 'MV Alpha Sync',
+            'operator' => 'Alpha Sync Shipping',
+            'capacity' => 0,
+            'reserved' => 0,
+            'seats_left' => 'Cargo Only',
+            'cargo_count' => 0,
+            'status' => 'Cargo Only',
+            'op_status' => 'Cargo Only',
+        ]);
+
+        // Operator B has a Lantsa route on "Surigao City → San Jose", while an earlier Cargo Only trip still has "Del Carmen → Surigao City"
+        $lantsaB = Lantsa::create([
+            'code' => 'LR-MULTI-B',
+            'lantsa' => 'MV Beta Sync',
+            'operator' => 'Beta Sync Shipping',
+            'type' => 'Cargo Only',
+            'route' => 'Surigao City → San Jose',
+            'port' => 'San Jose Port',
+            'seats' => 0,
+            'cargo_limit' => '60 items',
+            'fare' => 0,
+            'status' => 'Active',
+        ]);
+
+        $tripB = Trip::create([
+            'code' => 'TS-MULTI-B',
+            'departure' => '10:00 AM',
+            'arrival' => '11:30 AM',
+            'date' => date('M d, Y'),
+            'route' => 'Del Carmen → Surigao City',
+            'port' => 'Del Carmen Port',
+            'lantsa' => 'MV Beta Sync',
+            'operator' => 'Beta Sync Shipping',
+            'capacity' => 0,
+            'reserved' => 0,
+            'seats_left' => 'Cargo Only',
+            'cargo_count' => 0,
+            'status' => 'Cargo Only',
+            'op_status' => 'Cargo Only',
+        ]);
+
+        // Updating Operator B route to Passenger & Cargo updates Operator B's orphaned trip cleanly without touching Operator A
+        $this->withSession($this->sessionFor($operatorB))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => $lantsaB->code,
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'port' => 'San Jose Port',
+                'fare' => '₱150',
+                'cargo_fee' => '₱25 / item',
+                'type' => 'Passenger & Cargo',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $tripB->refresh();
+        $tripA->refresh();
+        $this->assertSame('Surigao City → San Jose', $tripB->route);
+        $this->assertSame(40, (int) $tripB->capacity);
+        $this->assertSame('Available', $tripB->status);
+        $this->assertSame('Available', $tripB->op_status);
+        $this->assertSame('40 left', $tripB->seats_left);
+        $this->assertSame('Cargo Only', $tripA->status);
+
+        // Updating Operator A's legacy arrow route to Passenger & Cargo normalizes & activates Operator A's trip
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operatorA))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => $reqA->code,
+                'origin' => 'Surigao',
+                'destination' => 'Dinagat',
+                'port' => 'Dinagat Port',
+                'fare' => '₱150',
+                'cargo_fee' => '₱25 / item',
+                'type' => 'Passenger & Cargo',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $tripA->refresh();
+        $this->assertSame('Surigao → Dinagat', $tripA->route);
+        $this->assertSame(40, (int) $tripA->capacity);
+        $this->assertSame('Available', $tripA->status);
+        $this->assertSame('Available', $tripA->op_status);
+
+        // Editing a Cargo Only trip to Available on an approved Passenger & Cargo route restores seat capacity automatically
+        $tripB->update([
+            'capacity' => 0,
+            'status' => 'Cargo Only',
+            'op_status' => 'Cargo Only',
+            'seats_left' => 'Cargo Only',
+        ]);
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operatorB))
+            ->post('/operator/trip-schedule/update', [
+                '_form' => 'op_edit_trip',
+                'id' => $tripB->code,
+                'route' => 'Surigao City → San Jose',
+                'port' => 'San Jose Port',
+                'departure' => '10:00 AM',
+                'arrival' => '11:30 AM',
+                'capacity' => 0,
+                'reserved' => 0,
+                'status' => 'Available',
+            ])->assertRedirect('/operator/trip-schedule')
+            ->assertSessionHasNoErrors();
+
+        $tripB->refresh();
+        $this->assertSame(40, (int) $tripB->capacity);
+        $this->assertSame('Available', $tripB->status);
+        $this->assertSame('40 left', $tripB->seats_left);
+    }
+
+    public function test_cargo_only_operator_add_and_edit_trip_forms_render_cargo_mode_and_submit_without_seat_fields(): void
+    {
+        $operator = $this->makeOperator('cargo_form_op', 'MV Cargo Form');
+
+        Lantsa::create([
+            'code' => 'LR-CFORM-01',
+            'lantsa' => 'MV Cargo Form',
+            'operator' => 'Cargo_form_op Shipping',
+            'type' => 'Cargo Only',
+            'route' => 'Surigao City → Nonoc Island',
+            'port' => 'Surigao Boulevard port',
+            'seats' => 0,
+            'cargo_limit' => '60 items',
+            'fare' => 0,
+            'status' => 'Active',
+        ]);
+
+        // Add crossing form initializes directly in Cargo-Only mode when only Cargo Only routes exist
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/trip-schedule')
+            ->assertOk()
+            ->assertSee('id="addCargoModeFieldWrap"', false)
+            ->assertDontSee('Cargo Only Route Selected')
+            ->assertSee('data-type="Cargo Only"', false)
+            ->assertSee('Save cargo crossing');
+
+        // Submitting Add Crossing without disabled seat capacity creates Cargo Only trip
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule', [
+                '_form' => 'op_add_trip',
+                'route' => 'Surigao City → Nonoc Island|Surigao Boulevard port',
+                'departure' => '04:30 PM',
+                'arrival' => '06:00 PM',
+                'status' => 'Cargo Only',
+            ])->assertRedirect('/operator/trip-schedule')
+            ->assertSessionHasNoErrors();
+
+        $cargoTrip = Trip::where('lantsa', 'MV Cargo Form')->firstOrFail();
+        $this->assertSame(0, (int) $cargoTrip->capacity);
+        $this->assertSame('Cargo Only', $cargoTrip->status);
+        $this->assertSame('Cargo Only', $cargoTrip->seats_left);
+
+        // Editing the Cargo Only crossing without disabled seat fields succeeds cleanly
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule/update', [
+                '_form' => 'op_edit_trip',
+                'id' => $cargoTrip->code,
+                'route' => 'Surigao City → Nonoc Island',
+                'port' => 'Surigao Boulevard port',
+                'departure' => '05:00 PM',
+                'arrival' => '06:30 PM',
+                'status' => 'Cargo Only',
+            ])->assertRedirect('/operator/trip-schedule')
+            ->assertSessionHasNoErrors();
+
+        $cargoTrip->refresh();
+        $this->assertSame('05:00 PM', $cargoTrip->departure);
+        $this->assertSame(0, (int) $cargoTrip->capacity);
+        $this->assertSame('Cargo Only', $cargoTrip->status);
+    }
+
+    public function test_custom_route_cargo_fee_persists_on_lantsa_update_promotion_and_cargo_booking(): void
+    {
+        $admin = $this->admin();
+        $operator = $this->makeOperator('custom_fee_op', 'MV Custom Fee');
+        $passenger = $this->makePassenger('custom_fee_pax');
+
+        // 1. Operator requests route with custom ₱60 / item cargo fee -> approved into Lantsa preserving 60
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/request', [
+                '_form' => 'op_request_route',
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'port' => 'San Jose Port',
+                'fare' => '₱150',
+                'cargo_fee' => '₱60 / item',
+                'type' => 'Passenger & Cargo',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $req = RouteRequest::where('lantsa', 'MV Custom Fee')->firstOrFail();
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/route-requests/'.$req->code.'/decide', ['decision' => 'Approved'])
+            ->assertRedirect();
+
+        $lantsaCode = 'LR-'.$req->code;
+        $this->assertDatabaseHas('lantsas', [
+            'code' => $lantsaCode,
+            'cargo_fee' => 60,
+        ]);
+
+        // 2. Operator updates approved Lantsa route cargo_fee to ₱85 / item -> saved & displayed in both routes & trip-schedule
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/vessel-routes/update', [
+                '_form' => 'op_edit_route',
+                'id' => $lantsaCode,
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'port' => 'San Jose Port',
+                'fare' => '₱150',
+                'cargo_fee' => '₱85 / item',
+                'type' => 'Cargo Only',
+                'status' => 'Active',
+            ])->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('lantsas', [
+            'code' => $lantsaCode,
+            'cargo_fee' => 85,
+            'type' => 'Cargo Only',
+        ]);
+
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/vessel-routes')
+            ->assertOk()
+            ->assertSee('₱85 / item');
+
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/trip-schedule')
+            ->assertOk()
+            ->assertSee('data-cargo-fee="₱85 / item"', false);
+
+        // 3. Schedule trip on MV Custom Fee & book 2 cargo items -> charged ₱170 (2 * 85), NOT ₱50
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule', [
+                '_form' => 'op_add_trip',
+                'route' => 'Surigao City → San Jose|San Jose Port',
+                'departure' => '01:00 PM',
+                'arrival' => '02:30 PM',
+                'status' => 'Cargo Only',
+            ])->assertRedirect('/operator/trip-schedule');
+
+        $trip = Trip::where('lantsa', 'MV Custom Fee')->firstOrFail();
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/cargo/'.$trip->code, [
+                'sender_name' => 'Custom Sender',
+                'sender_contact' => '09171234567',
+                'receiver_name' => 'Custom Receiver',
+                'receiver_contact' => '09181234567',
+                'cargo_name' => ['Ice Box'],
+                'cargo_qty' => [2],
+            ])->assertRedirect('/schedules');
+
+        $this->assertDatabaseHas('cargos', [
+            'trip_code' => $trip->code,
+            'qty' => 2,
+            'fee' => 170,
+        ]);
+        $this->assertDatabaseHas('passenger_transactions', [
+            'user_id' => $passenger->id,
+            'total' => 170,
+        ]);
+    }
+
+    public function test_contact_number_must_be_unique_across_accounts_and_ph_formats(): void
+    {
+        $existingPassenger = $this->makePassenger('pax_owner', '09174445555');
+        $otherPassenger = $this->makePassenger('pax_other', '09176667777');
+        $operator = $this->makeOperator('op_unique_phone', 'MV Phone');
+        $operator->update(['contact' => '09173334444']);
+        $admin = $this->admin();
+
+        // 1. Passenger registration with equivalent PH formats of an existing contact is rejected
+        foreach (['09174445555', '+639174445555', '639174445555', '0917 444 5555'] as $idx => $duplicateFormat) {
+            $this->from('/register')
+                ->post('/register', [
+                    'role' => 'passenger',
+                    'username' => 'dup_pax_'.$idx,
+                    'email' => 'dup_pax_'.$idx.'@example.com',
+                    'password' => 'secret123',
+                    'password_confirmation' => 'secret123',
+                    'contact' => $duplicateFormat,
+                ])
+                ->assertRedirect('/register')
+                ->assertSessionHasErrors('contact');
+
+            $this->assertDatabaseMissing('users', ['username' => 'dup_pax_'.$idx]);
+        }
+
+        // 2. Operator registration cannot reuse seeded admin's contact (+63 917 555 0100) or passenger's contact
+        $this->from('/register')
+            ->post('/register', [
+                'role' => 'operator',
+                'username' => 'dup_op_admin_phone',
+                'email' => 'dup_op_admin_phone@example.com',
+                'password' => 'secret123',
+                'password_confirmation' => 'secret123',
+                'contact' => '09175550100',
+                'business' => 'Dup Phone Lines',
+                'lantsa' => 'MV Dup Phone',
+                'documents' => $this->fakeOperatorDocuments(),
+            ])
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors('contact');
+
+        $this->assertDatabaseMissing('users', ['username' => 'dup_op_admin_phone']);
+
+        // 3. Passenger profile keeps own contact across format change, rejects another user's contact
+        $this->withSession($this->sessionFor($otherPassenger))
+            ->from('/profile')
+            ->post('/profile', [
+                'name' => $otherPassenger->name,
+                'username' => $otherPassenger->username,
+                'email' => $otherPassenger->email,
+                'contact' => '+639174445555',
+            ])
+            ->assertRedirect('/profile')
+            ->assertSessionHasErrors('contact');
+
+        $this->withSession($this->sessionFor($otherPassenger))
+            ->post('/profile', [
+                'name' => $otherPassenger->name,
+                'username' => $otherPassenger->username,
+                'email' => $otherPassenger->email,
+                'contact' => '+639176667777',
+            ])
+            ->assertRedirect('/profile?tab=settings')
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('+639176667777', $otherPassenger->fresh()->contact);
+
+        // 4. Operator profile keeps own contact, rejects another account's contact
+        $this->withSession($this->sessionFor($operator))
+            ->from('/operator/profile')
+            ->post('/operator/profile', [
+                'business' => 'Unique Phone Lines',
+                'lantsa' => 'MV Phone',
+                'service' => 'Passenger & Cargo',
+                'seats' => 40,
+                'email' => $operator->email,
+                'contact' => '09174445555',
+                'address' => 'Surigao City',
+            ])
+            ->assertRedirect('/operator/profile')
+            ->assertSessionHasErrors('contact');
+
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/profile', [
+                'business' => 'Unique Phone Lines',
+                'lantsa' => 'MV Phone',
+                'service' => 'Passenger & Cargo',
+                'seats' => 40,
+                'email' => $operator->email,
+                'contact' => '+639173334444',
+                'address' => 'Surigao City',
+            ])
+            ->assertRedirect('/operator/profile')
+            ->assertSessionHasNoErrors();
+
+        // 5. Admin profile keeps own contact, rejects another account's contact
+        $this->withSession($this->sessionFor($admin))
+            ->from('/admin/profile')
+            ->post('/admin/profile', [
+                'name' => $admin->name,
+                'title' => 'Administrator',
+                'email' => $admin->email,
+                'contact' => '09174445555',
+                'department' => 'Maritime',
+                'office' => 'Port Terminal',
+            ])
+            ->assertRedirect('/admin/profile')
+            ->assertSessionHasErrors('contact');
+
+        // 6. Admin can create multiple accounts without contact numbers (stored as null, no unique conflict)
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings/account', [
+                'name' => 'Port Officer One',
+                'email' => 'officer.one@sursea.example',
+                'role' => 'Operator',
+                'password' => 'secret123',
+            ])
+            ->assertRedirect('/admin/settings')
+            ->assertSessionHasNoErrors();
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings/account', [
+                'name' => 'Port Officer Two',
+                'email' => 'officer.two@sursea.example',
+                'role' => 'Passenger',
+                'password' => 'secret123',
+            ])
+            ->assertRedirect('/admin/settings')
+            ->assertSessionHasNoErrors();
+
+        // 7. Database unique index on users.contact enforces uniqueness even on direct model inserts
+        User::create([
+            'username' => 'db_phone_first',
+            'name' => 'DB Phone First',
+            'email' => 'db.phone.first@example.com',
+            'password' => 'secret123',
+            'role' => 'passenger',
+            'contact' => '09178887777',
+            'approved' => true,
+            'application_status' => 'Approved',
+        ]);
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        User::create([
+            'username' => 'db_phone_second',
+            'name' => 'DB Phone Second',
+            'email' => 'db.phone.second@example.com',
+            'password' => 'secret123',
+            'role' => 'passenger',
+            'contact' => '09178887777',
+            'approved' => true,
+            'application_status' => 'Approved',
+        ]);
+    }
+
+    public function test_passenger_ticket_behavior_when_check_in_approves_ticket(): void
+    {
+        $operator = $this->makeOperator('checkin_op', 'MV Checkin Test');
+        $passenger = $this->makePassenger('checkin_pax', '09175556666');
+        $trip = $this->makeTrip('TS-995', 'MV Checkin Test', 10);
+
+        // 1. Passenger reserves a seat -> active ticket banner shows Reserved + View Ticket + Cancel
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/reserve/'.$trip->code, [
+                'name' => 'Checkin Passenger',
+                'contact' => '09175556666',
+                'passengers' => 2,
+            ])
+            ->assertRedirect('/schedules');
+
+        $manifest = Manifest::where('trip_code', $trip->code)->firstOrFail();
+
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/schedules')
+            ->assertOk()
+            ->assertSee('Reservation Schedule')
+            ->assertSee('Reserved')
+            ->assertSee('View Ticket')
+            ->assertSee('action="'.route('seat.cancel').'"', false);
+
+        // Operator Check-in page shows the reservation with a "Check in" approve button
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/check-in')
+            ->assertOk()
+            ->assertSee($manifest->ref)
+            ->assertSee('Reserved')
+            ->assertSee('action="'.route('operator.checkin.verify').'"', false);
+
+        // 2. Operator approves/verifies the ticket at check-in
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/check-in/verify', [
+                'ref' => $manifest->ref,
+                'ticket_type' => 'passenger',
+            ])
+            ->assertRedirect('/operator/check-in')
+            ->assertSessionHas('status');
+
+        // Database records are updated to "Checked in", NOT deleted
+        $manifest->refresh();
+        $this->assertSame('Checked in', $manifest->status);
+        $this->assertTrue((bool) $manifest->active_for_user);
+        $this->assertSame('Checked in', PassengerTransaction::where('ref', $manifest->ref)->value('status'));
+
+        // Operator Check-in table keeps the row (status: Checked in), but removes the "Check in" button
+        $checkInHtml = $this->withSession($this->sessionFor($operator))
+            ->get('/operator/check-in')
+            ->assertOk()
+            ->assertSee($manifest->ref)
+            ->assertSee('Checked in')
+            ->getContent();
+        $this->assertStringNotContainsString('>Check in</button>', $checkInHtml);
+
+        // Passenger's ticket banner on /schedules is NOT removed; Cancel button is removed
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/schedules')
+            ->assertOk()
+            ->assertSee('Reservation Schedule')
+            ->assertSee('Checked in')
+            ->assertSee('View Ticket')
+            ->assertDontSee('action="'.route('seat.cancel').'"', false);
+
+        // Passenger's /profile transaction history still shows the ticket with Checked in status
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/profile')
+            ->assertOk()
+            ->assertSee($manifest->ref)
+            ->assertSee('Checked in');
+
+        // 3. Ticket banner is only removed from /schedules after the trip is Completed (history remains in /profile)
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule/'.$trip->code.'/status', ['status' => 'Completed'])
+            ->assertRedirect('/operator/trip-schedule');
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/schedules')
+            ->assertOk()
+            ->assertDontSee('Reservation Schedule');
+
+        $this->assertFalse((bool) $manifest->fresh()->active_for_user);
+
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/profile')
+            ->assertOk()
+            ->assertSee($manifest->ref)
+            ->assertSee('Checked in');
+    }
+
+    public function test_operator_registration_requires_all_three_pdf_documents_and_supports_resubmission(): void
+    {
+        $admin = $this->admin();
+
+        // 1. Missing all PDFs must fail and NOT create user
+        $this->from('/register')
+            ->post('/register', [
+                'role' => 'operator',
+                'username' => 'missing_docs_op',
+                'email' => 'missing_docs@example.com',
+                'password' => 'secret123',
+                'password_confirmation' => 'secret123',
+                'contact' => '09179010001',
+                'business' => 'Missing Docs Lines',
+                'lantsa' => 'MV Missing Docs',
+            ])
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors([
+                'documents',
+                'documents.business_permit',
+                'documents.government_id',
+                'documents.vessel_registration',
+            ]);
+
+        $this->assertDatabaseMissing('users', ['username' => 'missing_docs_op']);
+
+        // 2. Partial PDFs (missing vessel_registration) must fail and NOT create user
+        $this->from('/register')
+            ->post('/register', [
+                'role' => 'operator',
+                'username' => 'partial_docs_op',
+                'email' => 'partial_docs@example.com',
+                'password' => 'secret123',
+                'password_confirmation' => 'secret123',
+                'contact' => '09179010002',
+                'business' => 'Partial Docs Lines',
+                'lantsa' => 'MV Partial Docs',
+                'documents' => [
+                    'business_permit' => UploadedFile::fake()->create('bp.pdf', 200, 'application/pdf'),
+                    'government_id' => UploadedFile::fake()->create('gid.pdf', 200, 'application/pdf'),
+                ],
+            ])
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors('documents.vessel_registration');
+
+        $this->assertDatabaseMissing('users', ['username' => 'partial_docs_op']);
+
+        // 3. Register with all 3 valid PDFs -> succeeds cleanly
+        $this->post('/register', [
+            'role' => 'operator',
+            'username' => 'resubmit_op',
+            'email' => 'resubmit_op@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'contact' => '09179010003',
+            'business' => 'Resubmit Shipping',
+            'lantsa' => 'MV Resubmit',
+            'documents' => $this->fakeOperatorDocuments(),
+        ])->assertRedirect('/login?role=operator');
+
+        $operator = User::where('username', 'resubmit_op')->firstOrFail();
+        $this->assertCount(3, $operator->documents);
+        $oldPermitPath = (string) $operator->documents()->where('name', 'Business permit')->value('path');
+
+        // 4. Admin marks "Needs info" with note -> login blocks & prompts resubmission
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/approvals/'.$operator->app_id, [
+                'decision' => 'Needs info',
+                'note' => 'Business permit PDF was blurry. Upload a clearer copy.',
+            ])
+            ->assertRedirect();
+
+        $this->flushSession();
+        $this->from('/login?role=operator')
+            ->post('/login', [
+                'role' => 'operator',
+                'username' => 'resubmit_op',
+                'password' => 'secret123',
+            ])
+            ->assertSessionHasErrors('username')
+            ->assertSessionHas('resubmit_prompt');
+
+        // 5. Operator resubmits corrected Business permit PDF -> replaces old file & moves status back to Pending
+        $this->get('/operator/resubmit-documents?username=resubmit_op')
+            ->assertOk()
+            ->assertSee('Resubmit operator requirements');
+
+        $this->post('/operator/resubmit-documents', [
+            'username' => 'resubmit_op',
+            'password' => 'secret123',
+            'documents' => [
+                'business_permit' => UploadedFile::fake()->create('clear-business-permit.pdf', 450, 'application/pdf'),
+            ],
+        ])->assertRedirect('/login?role=operator')
+            ->assertSessionHas('status');
+
+        $operator->refresh();
+        $this->assertSame('Pending', $operator->application_status);
+        $this->assertNull($operator->decision_note);
+        $this->assertCount(3, $operator->documents);
+        $newPermitPath = (string) $operator->documents()->where('name', 'Business permit')->value('path');
+        $this->assertNotSame($oldPermitPath, $newPermitPath);
+        Storage::disk('local')->assertExists($newPermitPath);
+        Storage::disk('local')->assertMissing($oldPermitPath);
+
+        // 6. Admin approves and operator logs in successfully
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/approvals/'.$operator->app_id, ['decision' => 'Approved'])
+            ->assertRedirect();
+
+        Cache::flush();
+        $this->flushSession();
+        $this->post('/login', [
+            'role' => 'operator',
+            'username' => 'resubmit_op',
+            'password' => 'secret123',
+        ])->assertRedirect('/operator/dashboard')
+            ->assertSessionHas('user.username', 'resubmit_op');
+    }
+
+    public function test_route_request_capacity_inputs_enforce_service_type_mutual_exclusion(): void
+    {
+        $admin = $this->admin();
+        $cargoOp = $this->makeOperator('cap_cargo_op', 'MV Cargo Cap');
+        $paxOp = $this->makeOperator('cap_pax_op', 'MV Pax Cap');
+        $mixedOp = $this->makeOperator('cap_mixed_op', 'MV Mixed Cap');
+
+        // Cargo Only rejects non-zero passenger seats
+        $this->withSession($this->sessionFor($cargoOp))
+            ->post('/operator/vessel-routes/request', [
+                'origin' => 'Surigao City',
+                'destination' => 'Nonoc Island',
+                'port' => 'Nonoc Port',
+                'type' => 'Cargo Only',
+                'cargo_fee' => '₱45 / item',
+                'seats' => 40,
+                'cargo_capacity' => 80,
+            ])
+            ->assertSessionHasErrors('seats');
+
+        // Cargo Only succeeds with cargo_capacity = 80 and promotes to Lantsa with seats=0, cargo_limit="80 items"
+        $this->withSession($this->sessionFor($cargoOp))
+            ->post('/operator/vessel-routes/request', [
+                'origin' => 'Surigao City',
+                'destination' => 'Nonoc Island',
+                'port' => 'Nonoc Port',
+                'type' => 'Cargo Only',
+                'cargo_fee' => '₱45 / item',
+                'cargo_capacity' => 80,
+            ])
+            ->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $cargoReq = RouteRequest::where('lantsa', 'MV Cargo Cap')->firstOrFail();
+        $this->assertSame(0, (int) $cargoReq->seats);
+        $this->assertSame(80, (int) $cargoReq->cargo_capacity);
+
+        // Passenger Only rejects non-zero cargo_capacity
+        $this->flushSession();
+        $this->withSession($this->sessionFor($paxOp))
+            ->post('/operator/vessel-routes/request', [
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'port' => 'San Jose Port',
+                'type' => 'Passenger Only',
+                'fare' => '₱180',
+                'seats' => 55,
+                'cargo_capacity' => 30,
+            ])
+            ->assertSessionHasErrors('cargo_capacity');
+
+        $this->withSession($this->sessionFor($paxOp))
+            ->post('/operator/vessel-routes/request', [
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'port' => 'San Jose Port',
+                'type' => 'Passenger Only',
+                'fare' => '₱180',
+                'seats' => 55,
+            ])
+            ->assertRedirect('/operator/vessel-routes')
+            ->assertSessionHasNoErrors();
+
+        $paxReq = RouteRequest::where('lantsa', 'MV Pax Cap')->firstOrFail();
+        $this->assertSame(55, (int) $paxReq->seats);
+        $this->assertSame(0, (int) $paxReq->cargo_capacity);
+
+        // Admin approves both -> Lantsas preserve custom passenger & cargo capacities
+        $this->flushSession();
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/route-requests/'.$cargoReq->code.'/decide', ['decision' => 'Approved'])
+            ->assertRedirect();
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/route-requests/'.$paxReq->code.'/decide', ['decision' => 'Approved'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('lantsas', [
+            'lantsa' => 'MV Cargo Cap',
+            'seats' => 0,
+            'cargo_limit' => '80 items',
+        ]);
+        $this->assertDatabaseHas('lantsas', [
+            'lantsa' => 'MV Pax Cap',
+            'seats' => 55,
+            'cargo_limit' => '0 items',
+        ]);
+    }
+
+    public function test_trip_arrival_archives_records_to_operator_and_admin_reports_refreshes_lists_to_zero_and_updates_csv(): void
+    {
+        $admin = $this->admin();
+        $opAlpha = $this->makeOperator('arr_alpha_op', 'MV Arrival Alpha');
+        $opBeta = $this->makeOperator('arr_beta_op', 'MV Arrival Beta');
+        $pax = $this->makePassenger('arr_pax', '09177770001');
+        $paxCargo = $this->makePassenger('arr_cargo_pax', '09177770002');
+
+        Lantsa::create([
+            'code' => 'LR-ARR-A', 'lantsa' => 'MV Arrival Alpha', 'operator' => 'Arr_alpha_op Shipping',
+            'type' => 'Passenger & Cargo', 'route' => 'Surigao City → Dinagat', 'port' => 'Dinagat Port',
+            'seats' => 50, 'cargo_limit' => '75 items', 'fare' => 150, 'cargo_fee' => 30, 'status' => 'Active',
+        ]);
+        Lantsa::create([
+            'code' => 'LR-ARR-B', 'lantsa' => 'MV Arrival Beta', 'operator' => 'Arr_beta_op Shipping',
+            'type' => 'Passenger & Cargo', 'route' => 'Surigao City → Libjo', 'port' => 'Libjo Port',
+            'seats' => 40, 'cargo_limit' => '40 items', 'fare' => 160, 'cargo_fee' => 25, 'status' => 'Active',
+        ]);
+
+        $tripAlpha = $this->makeTrip('TS-ARR-1', 'MV Arrival Alpha', 50, 'Available');
+        $tripAlpha->update(['cargo_capacity' => 75]);
+        $tripBeta = $this->makeTrip('TS-ARR-2', 'MV Arrival Beta', 40, 'Available');
+
+        // Passenger books seats on Alpha & checks in; another passenger sends cargo on Alpha
+        $this->withSession($this->sessionFor($pax))
+            ->post('/reserve/'.$tripAlpha->code, [
+                'name' => 'Arrival Pax',
+                'contact' => '09177770001',
+                'passengers' => 3,
+            ])
+            ->assertRedirect('/schedules');
+
+        $manifestAlpha = Manifest::where('trip_code', $tripAlpha->code)->firstOrFail();
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opAlpha))
+            ->post('/operator/check-in/verify', ['ref' => $manifestAlpha->ref, 'ticket_type' => 'passenger'])
+            ->assertRedirect('/operator/check-in');
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($paxCargo))
+            ->post('/cargo/'.$tripAlpha->code, [
+                'sender_name' => 'Arrival Sender',
+                'sender_contact' => '09177770002',
+                'receiver_name' => 'Arrival Receiver',
+                'receiver_contact' => '09187770003',
+                'cargo_name' => ['Medical Crate'],
+                'cargo_qty' => [4],
+            ])
+            ->assertRedirect('/schedules');
+
+        $cargoAlpha = Cargo::where('trip_code', $tripAlpha->code)->firstOrFail();
+
+        // Operator marks MV Arrival Alpha trip as Arrived
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opAlpha))
+            ->post('/operator/trip-schedule/'.$tripAlpha->code.'/status', ['status' => 'Arrived'])
+            ->assertRedirect('/operator/trip-schedule')
+            ->assertSessionHas('status');
+
+        $tripAlpha->refresh();
+        $this->assertSame('Arrived', $tripAlpha->status);
+        $this->assertSame('Arrived', $tripAlpha->op_status);
+        $this->assertSame('Arrived', $tripAlpha->seats_left);
+        $this->assertSame(0, (int) $tripAlpha->reserved);
+        $this->assertSame(0, (int) $tripAlpha->cargo_count);
+
+        // Active manifest/cargo rows are archived (refreshed to zero for active operational lists)
+        $this->assertNotNull($manifestAlpha->fresh()->archived_at);
+        $this->assertFalse((bool) $manifestAlpha->fresh()->active_for_user);
+        $this->assertSame('Delivered', $cargoAlpha->fresh()->status);
+        $this->assertNotNull($cargoAlpha->fresh()->archived_at);
+
+        // TripReport captures exact finalized metrics per trip
+        $this->assertDatabaseHas('trip_reports', [
+            'trip_code' => $tripAlpha->code,
+            'lantsa' => 'MV Arrival Alpha',
+            'passengers_count' => 3,
+            'checked_in_passengers' => 3,
+            'passenger_revenue' => 450,
+            'cargo_items' => 4,
+            'cargo_revenue' => 120,
+            'gross_revenue' => 570,
+            'status' => 'Arrived',
+        ]);
+
+        // Operator Check-in, Manifest, Cargo AND Admin Manifest/Cargo no longer list the arrived trip's archived rows
+        $this->withSession($this->sessionFor($opAlpha))
+            ->get('/operator/check-in')
+            ->assertOk()
+            ->assertSee('No reservations to verify yet.')
+            ->assertSee('Showing 0 reservations')
+            ->assertDontSee('Arrival Pax');
+        $this->withSession($this->sessionFor($opAlpha))
+            ->get('/operator/manifest')
+            ->assertOk()
+            ->assertDontSee($manifestAlpha->ref);
+        $this->withSession($this->sessionFor($opAlpha))
+            ->get('/operator/cargo')
+            ->assertOk()
+            ->assertDontSee($cargoAlpha->ref);
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/passenger-manifest')
+            ->assertOk()
+            ->assertDontSee($manifestAlpha->ref);
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/cargo')
+            ->assertOk()
+            ->assertDontSee($cargoAlpha->ref);
+
+        // Operator Reports (including ?trip filter) shows arrived trip's totals & records
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opAlpha))
+            ->get('/operator/reports?trip='.$tripAlpha->code)
+            ->assertOk()
+            ->assertSee($tripAlpha->code)
+            ->assertSee('Arrived')
+            ->assertSee('₱570')
+            ->assertSee($manifestAlpha->ref)
+            ->assertSee($cargoAlpha->ref);
+
+        // Admin Reports shows per-trip, per-lantsa ("Reports by Lantsa"), and itemized details
+        $this->flushSession();
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/reports')
+            ->assertOk()
+            ->assertSee('Reports by Lantsa')
+            ->assertSee('MV Arrival Alpha')
+            ->assertSee('MV Arrival Beta')
+            ->assertSee($tripAlpha->code)
+            ->assertSee('Arrived')
+            ->assertSee('₱570')
+            ->assertSee($manifestAlpha->ref)
+            ->assertSee($cargoAlpha->ref);
+
+        // Both CSV exports include Arrived status, per-trip & itemized records, and Admin CSV omits Completion Rate
+        $this->flushSession();
+        $opCsv = $this->withSession($this->sessionFor($opAlpha))
+            ->get('/operator/reports/export?period=daily&trip='.$tripAlpha->code)
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString($tripAlpha->code, $opCsv);
+        $this->assertStringContainsString('Arrived', $opCsv);
+        $this->assertStringContainsString('570.00', $opCsv);
+        $this->assertStringContainsString($manifestAlpha->ref, $opCsv);
+        $this->assertStringContainsString($cargoAlpha->ref, $opCsv);
+
+        $this->flushSession();
+        $adminCsv = $this->withSession($this->sessionFor($admin))
+            ->get('/admin/reports/export?period=daily')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('CROSSING OPERATIONS & REVENUE REPORT', $adminCsv);
+        $this->assertStringContainsString('REPORTS BY LANTSA', $adminCsv);
+        $this->assertStringContainsString('MV Arrival Alpha', $adminCsv);
+        $this->assertStringContainsString('MV Arrival Beta', $adminCsv);
+        $this->assertStringContainsString('Arrived', $adminCsv);
+        $this->assertStringContainsString('570.00', $adminCsv);
+        $this->assertStringNotContainsString('Completion Rate', $adminCsv);
+    }
+
+    public function test_trip_seat_layout_auto_aligns_to_custom_capacity_like_60_and_45(): void
+    {
+        $operator = $this->makeOperator('layout_op', 'MV Layout60');
+        Lantsa::create([
+            'code' => 'LR-60', 'lantsa' => 'MV Layout60', 'operator' => 'Layout_op Shipping',
+            'type' => 'Passenger & Cargo', 'route' => 'Surigao City → Dinagat', 'port' => 'Dinagat Port',
+            'seats' => 60, 'cargo_limit' => '50 items', 'fare' => 150, 'status' => 'Active',
+        ]);
+
+        // 1. Add trip with capacity 60 -> seat layout auto-aligns to 60 (L30 + R30), NOT 40
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule', [
+                'route' => 'Surigao City → Dinagat|Dinagat Port',
+                'departure' => '09:00 AM',
+                'arrival' => '10:30 AM',
+                'capacity' => 60,
+                'status' => 'Available',
+            ])
+            ->assertRedirect('/operator/trip-schedule');
+
+        $trip = Trip::where('lantsa', 'MV Layout60')->firstOrFail();
+        $grid60 = $trip->seatGrid();
+        $this->assertCount(60, $grid60['all']);
+        $this->assertContains('L30', $grid60['all']);
+        $this->assertContains('R30', $grid60['all']);
+
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/trip-schedule?trip='.$trip->code)
+            ->assertOk()
+            ->assertSee('60 seats')
+            ->assertSee('L30')
+            ->assertSee('R30');
+
+        // 2. Update trip capacity to 45 -> seat layout auto-aligns exactly to 45 seats (L23 + R22)
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule/update', [
+                'id' => $trip->code,
+                'route' => 'Surigao City → Dinagat',
+                'port' => 'Dinagat Port',
+                'departure' => '09:00 AM',
+                'arrival' => '10:30 AM',
+                'capacity' => 45,
+                'reserved' => 0,
+                'status' => 'Available',
+            ])
+            ->assertRedirect('/operator/trip-schedule');
+
+        $grid45 = $trip->fresh()->seatGrid();
+        $this->assertCount(45, $grid45['all']);
+        $this->assertContains('L23', $grid45['all']);
+        $this->assertContains('R22', $grid45['all']);
+
+        // 3. Cargo-Only trip has 0 seats in seatGrid()
+        $cargoTrip = $this->makeTrip('TS-CARGO-ZERO', 'MV Layout60', 0, 'Cargo Only');
+        $this->assertCount(0, $cargoTrip->seatGrid()['all']);
+    }
+
+    public function test_passenger_can_choose_preferred_port_date_on_waiting_list(): void
+    {
+        $operator = $this->makeOperator('wl_date_op', 'MV Waitlist Date');
+        $passenger = $this->makePassenger('wl_date_pax', '09176661234');
+        $trip = $this->makeTrip('TS-WLDATE', 'MV Waitlist Date', 10, 'Full');
+        $trip->update(['reserved' => 10, 'seats_left' => 'Full']);
+
+        $futureDateIso = now()->addDays(2)->format('Y-m-d');
+        $futureDateFormatted = now()->addDays(2)->format('M d, Y');
+        $pastDateIso = now()->subDay()->format('Y-m-d');
+
+        // 1. /waiting-list renders quick date choices & calendar picker and carries ?date= into waitlist form link
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/waiting-list?date='.$futureDateIso)
+            ->assertOk()
+            ->assertSee('PREFERRED PORT TRAVEL DATE')
+            ->assertSee('/waitlist/'.$trip->code.'?date='.$futureDateIso, false)
+            ->assertSee($futureDateFormatted);
+
+        // 2. /waitlist/{trip}?date=... pre-fills #travel_date
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/waitlist/'.$trip->code.'?date='.$futureDateIso)
+            ->assertOk()
+            ->assertSee('name="travel_date"', false)
+            ->assertSee('value="'.$futureDateIso.'"', false);
+
+        // 3. Past dates are rejected
+        $this->withSession($this->sessionFor($passenger))
+            ->from('/waitlist/'.$trip->code)
+            ->post('/waitlist/'.$trip->code, [
+                'name' => 'Date Chooser',
+                'contact' => '09176661234',
+                'passengers' => 2,
+                'travel_date' => $pastDateIso,
+            ])
+            ->assertRedirect('/waitlist/'.$trip->code)
+            ->assertSessionHasErrors('travel_date');
+
+        // 4. Choosing a future date saves formatted date to Manifest, PassengerTransaction, passenger banner, & operator waitlist
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/waitlist/'.$trip->code, [
+                'name' => 'Date Chooser',
+                'contact' => '09176661234',
+                'passengers' => 2,
+                'travel_date' => $futureDateIso,
+            ])
+            ->assertRedirect('/waiting-list');
+
+        $manifest = Manifest::where('trip_code', $trip->code)->firstOrFail();
+        $this->assertSame($futureDateFormatted, $manifest->date);
+        $this->assertDatabaseHas('passenger_transactions', [
+            'ref' => $manifest->ref,
+            'date' => $futureDateFormatted.', 08:00 AM',
+            'status' => 'Waiting',
+        ]);
+
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/waiting-list')
+            ->assertOk()
+            ->assertSee('Port Travel Date')
+            ->assertSee($futureDateFormatted);
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/waiting-list')
+            ->assertOk()
+            ->assertSee('Port date: '.$futureDateFormatted);
+    }
+
+    public function test_waiting_list_persists_until_accepted_and_saves_departure_date_and_time(): void
+    {
+        $operator = $this->makeOperator('wl_keep_op', 'MV Persist Queue');
+        $passenger = $this->makePassenger('wl_keep_pax', '09178889900');
+        $trip = $this->makeTrip('TS-WLKEEP', 'MV Persist Queue', 10, 'Full');
+        $trip->update(['reserved' => 10, 'seats_left' => 'Full']);
+
+        $futureDateIso = now()->addDays(2)->format('Y-m-d');
+        $futureDateFormatted = now()->addDays(2)->format('M d, Y');
+
+        // 1. Waitlist form displays Preferred Port Travel Date input without departure_time input
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/waitlist/'.$trip->code.'?date='.$futureDateIso)
+            ->assertOk()
+            ->assertSee('Preferred Port Travel Date')
+            ->assertSee('name="travel_date"', false)
+            ->assertDontSee('name="departure_time"', false);
+
+        // 2. Passenger submits preferred port travel date; trip departure time (08:00 AM) is kept
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/waitlist/'.$trip->code, [
+                'name' => 'Persistent Wait Pax',
+                'contact' => '09178889900',
+                'passengers' => 2,
+                'travel_date' => $futureDateIso,
+            ])
+            ->assertRedirect('/waiting-list');
+
+        $manifest = Manifest::where('trip_code', $trip->code)->firstOrFail();
+        $this->assertSame($futureDateFormatted, $manifest->date);
+        $this->assertSame('08:00 AM', $manifest->departure);
+        $this->assertDatabaseHas('passenger_transactions', [
+            'ref' => $manifest->ref,
+            'date' => $futureDateFormatted.', 08:00 AM',
+            'status' => 'Waiting',
+        ]);
+
+        // 3. Operator cannot delete an unaccepted Waiting entry (UI hides Delete; endpoint refuses)
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/waiting-list')
+            ->assertOk()
+            ->assertSee('Departure Date &amp; Time', false)
+            ->assertSee($futureDateFormatted)
+            ->assertSee('08:00 AM')
+            ->assertDontSee(route('operator.waitlist.delete', $manifest->ref), false);
+
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/waiting-list/'.$manifest->ref.'/delete')
+            ->assertRedirect('/operator/waiting-list')
+            ->assertSessionHasErrors('waitlist');
+        $this->assertDatabaseHas('manifests', ['ref' => $manifest->ref, 'status' => 'Waiting']);
+
+        // 4. Marking trip Arrived does NOT delete, cancel, or archive the unaccepted Waiting entry
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/trip-schedule/'.$trip->code.'/status', ['status' => 'Arrived'])
+            ->assertRedirect('/operator/trip-schedule');
+
+        $manifest->refresh();
+        $this->assertSame('Waiting', $manifest->status);
+        $this->assertNull($manifest->archived_at);
+        $this->assertTrue((bool) $manifest->active_for_user);
+
+        // Both Passenger & Operator Waiting Lists still show the unaccepted entry with its chosen date & trip time
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger))
+            ->get('/waiting-list')
+            ->assertOk()
+            ->assertSee($futureDateFormatted)
+            ->assertSee('08:00 AM');
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/waiting-list')
+            ->assertOk()
+            ->assertSee($manifest->ref)
+            ->assertSee('08:00 AM');
+
+        // 5. Operator schedules a new open trip on the same vessel/route & accepts (promotes) the waiting passenger -> Moved to seat, and can then be deleted
+        $newOpenTrip = $this->makeTrip('TS-WLOPEN', 'MV Persist Queue', 20, 'Available');
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/waiting-list/'.$manifest->ref.'/promote')
+            ->assertRedirect('/operator/waiting-list')
+            ->assertSessionHas('status');
+
+        $manifest->refresh();
+        $this->assertSame('Moved to seat', $manifest->status);
+        $this->assertSame($newOpenTrip->code, $manifest->trip_code);
+        $this->assertSame(2, (int) $newOpenTrip->fresh()->reserved);
+
+        // Once accepted (Moved to seat), the Delete action is available and works
+        $this->withSession($this->sessionFor($operator))
+            ->get('/operator/waiting-list')
+            ->assertOk()
+            ->assertSee(route('operator.waitlist.delete', $manifest->ref), false);
+
+        $this->withSession($this->sessionFor($operator))
+            ->post('/operator/waiting-list/'.$manifest->ref.'/delete')
+            ->assertRedirect('/operator/waiting-list')
+            ->assertSessionHas('status');
+        $this->assertDatabaseMissing('manifests', ['ref' => $manifest->ref]);
+    }
+
+    public function test_persistent_activity_logs_work_across_logout_for_admin_operator_and_passenger(): void
+    {
+        $admin = $this->admin();
+        $opA = $this->makeOperator('act_op_a', 'MV Activity A');
+        $opB = $this->makeOperator('act_op_b', 'MV Activity B');
+        $passenger = $this->makePassenger('act_pax', '09174443322');
+
+        Lantsa::create([
+            'code' => 'LR-ACTA', 'lantsa' => 'MV Activity A', 'operator' => 'Act_op_a Shipping',
+            'type' => 'Passenger & Cargo', 'route' => 'Surigao City → Dinagat', 'port' => 'Dinagat Port',
+            'seats' => 40, 'cargo_limit' => '50 items', 'fare' => 150, 'status' => 'Active',
+        ]);
+
+        // 1. Admin performs actions across Settings, Accounts, Lantsa, Manifest & Cargo
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings', [
+                'workspace_name' => 'SURSEA Port Hub',
+                'service_area' => 'Surigao City',
+                'timezone' => 'Philippine Standard Time (PHT)',
+                'support_contact' => 'support@sursea.example',
+            ])
+            ->assertRedirect('/admin/settings');
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/settings/account', [
+                'name' => 'Audit Officer',
+                'email' => 'audit.officer@sursea.example',
+                'role' => 'Passenger',
+                'password' => 'secret123',
+            ])
+            ->assertRedirect('/admin/settings');
+
+        $this->withSession($this->sessionFor($admin))
+            ->post('/admin/lantsa-routes', [
+                'lantsa' => 'MV Audit Vessel',
+                'operator' => 'Audit Marine',
+                'origin' => 'Surigao City',
+                'destination' => 'San Jose',
+                'type' => 'Passenger & Cargo',
+                'seats' => 40,
+                'cargo_capacity' => 50,
+                'port' => 'San Jose Port',
+            ])
+            ->assertRedirect('/admin/lantsa-routes');
+
+        // Logout & re-login -> Admin Audit Log STILL displays all actions from DB
+        $this->flushSession();
+        $this->withSession($this->sessionFor($admin))
+            ->get('/admin/profile?tab=audit')
+            ->assertOk()
+            ->assertSee('Updated workspace settings')
+            ->assertSee('Created passenger account')
+            ->assertSee('Registered vessel MV Audit Vessel');
+
+        // 2. Operator A performs actions across Trips, Cargo, Profile & Security
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opA))
+            ->post('/operator/trip-schedule', [
+                'route' => 'Surigao City → Dinagat|Dinagat Port',
+                'departure' => '10:00 AM',
+                'arrival' => '11:30 AM',
+                'capacity' => 40,
+                'status' => 'Available',
+            ])
+            ->assertRedirect('/operator/trip-schedule');
+
+        $tripA = Trip::where('lantsa', 'MV Activity A')->firstOrFail();
+
+        $this->withSession($this->sessionFor($opA))
+            ->post('/operator/cargo', [
+                'trip_code' => $tripA->code,
+                'sender' => 'Cargo Sender',
+                'sender_contact' => '09171112233',
+                'receiver' => 'Cargo Receiver',
+                'receiver_contact' => '09181112233',
+                'cargo_name' => ['Tools'],
+                'cargo_qty' => [2],
+                'fee' => 50,
+                'status' => 'Pending',
+            ])
+            ->assertRedirect('/operator/cargo');
+
+        $cargoA = Cargo::where('trip_code', $tripA->code)->firstOrFail();
+
+        $this->withSession($this->sessionFor($opA))
+            ->post('/operator/cargo/'.$cargoA->ref.'/delete')
+            ->assertRedirect('/operator/cargo');
+
+        $this->withSession($this->sessionFor($opA))
+            ->post('/operator/profile/password', [
+                'current_password' => 'secret123',
+                'new_password' => 'newpass123',
+                'new_password_confirmation' => 'newpass123',
+            ])
+            ->assertRedirect('/operator/profile');
+
+        // Logout & re-login -> Operator A sees logs; Operator B does NOT see Operator A's logs
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opA))
+            ->get('/operator/profile?tab=activity')
+            ->assertOk()
+            ->assertSee('Scheduled new crossing')
+            ->assertSee('Recorded new cargo')
+            ->assertSee('Deleted cargo shipment')
+            ->assertSee('Updated operator account password');
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($opB))
+            ->get('/operator/profile?tab=activity')
+            ->assertOk()
+            ->assertDontSee($tripA->code)
+            ->assertDontSee($cargoA->ref);
+
+        // 3. Passenger performs booking + profile + security + preference updates -> persists across logout
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/reserve/'.$tripA->code, [
+                'name' => 'Act Pax',
+                'contact' => '09174443322',
+                'passengers' => 1,
+            ])
+            ->assertRedirect('/schedules');
+
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/profile', [
+                'name' => 'Act Pax Updated',
+                'username' => 'act_pax',
+                'email' => 'act_pax@example.com',
+                'contact' => '09174443322',
+            ])
+            ->assertRedirect('/profile?tab=settings');
+
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/profile/settings', [
+                'sms_alerts' => '1',
+                'email_receipts' => '1',
+            ])
+            ->assertRedirect('/profile');
+
+        $this->withSession($this->sessionFor($passenger))
+            ->post('/profile/password', [
+                'current_password' => 'secret123',
+                'password' => 'newpaxpass123',
+                'password_confirmation' => 'newpaxpass123',
+            ])
+            ->assertRedirect('/profile?tab=security');
+
+        $this->flushSession();
+        $this->withSession($this->sessionFor($passenger->fresh()))
+            ->get('/profile?tab=activity')
+            ->assertOk()
+            ->assertSee('Seat Reservation')
+            ->assertSee('Updated profile details')
+            ->assertSee('Updated notification preferences')
+            ->assertSee('Updated account password');
     }
 }

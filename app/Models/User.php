@@ -62,6 +62,36 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Canonicalize a Philippine mobile number to 09XXXXXXXXX for duplicate detection.
+     */
+    public static function canonicalizeContact(?string $value): string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $digits = (string) preg_replace('/[\s-]+/', '', $trimmed);
+        if (str_starts_with($digits, '+63') && strlen($digits) === 13) {
+            return '0'.substr($digits, 3);
+        }
+        if (str_starts_with($digits, '63') && strlen($digits) === 12) {
+            return '0'.substr($digits, 2);
+        }
+
+        return $digits;
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $user): void {
+            if (is_string($user->contact) && trim($user->contact) === '') {
+                $user->contact = null;
+            }
+        });
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(OperatorDocument::class);

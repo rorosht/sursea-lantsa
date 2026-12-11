@@ -97,29 +97,21 @@
         </div>
 
         @php
-            $manifestVessels = [];
-            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
-                if (($v['status'] ?? '') === 'Active' && ! in_array($v['lantsa'], $manifestVessels, true)) {
-                    $manifestVessels[] = $v['lantsa'];
-                }
-            }
-            if (empty($manifestVessels)) {
-                $manifestVessels = ['MV Isla Norte', 'MV Marajaw', 'M/B Nonoc Express', 'M/B Alona Waves', 'M/B Island Voyager'];
-            }
+            $manifestVessels = collect(\App\Http\Controllers\Controller::lantsaRecords())
+                ->where('status', 'Active')
+                ->pluck('lantsa')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all() ?: ['MV Isla Norte', 'MV Marajaw', 'M/B Nonoc Express', 'M/B Alona Waves', 'M/B Island Voyager'];
 
-            $manifestRoutes = [];
-            foreach (\App\Http\Controllers\Controller::tripScheduleRecords() as $t) {
-                if (! empty($t['route']) && ! in_array($t['route'], $manifestRoutes, true)) {
-                    $manifestRoutes[] = $t['route'];
-                }
-            }
-            foreach (\App\Http\Controllers\Controller::lantsaRecords() as $v) {
-                if (! empty($v['route']) && ! in_array($v['route'], $manifestRoutes, true)) {
-                    $manifestRoutes[] = $v['route'];
-                }
-            }
-            if (empty($manifestRoutes)) {
-                $manifestRoutes = [
+            $manifestRoutes = collect(\App\Http\Controllers\Controller::tripScheduleRecords())
+                ->merge(\App\Http\Controllers\Controller::lantsaRecords())
+                ->pluck('route')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all() ?: [
                     'Surigao City → Dinagat',
                     'Dinagat → Surigao City',
                     'Surigao City → Cabungaan',
@@ -128,7 +120,6 @@
                     'Libjo → Surigao City',
                     'San Jose → Surigao City',
                 ];
-            }
         @endphp
 
         <div class="form-two">

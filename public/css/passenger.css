@@ -237,6 +237,9 @@ main {
 .booking-field select,
 .booking-field input {
     width: 100%;
+    height: 28px;
+    line-height: 28px;
+    box-sizing: border-box;
     border: none;
     background: transparent;
     font-weight: 700;
@@ -610,7 +613,9 @@ main {
 .filter-field input {
     width: 100%;
     height: 46px;
-    padding: 11px 14px;
+    padding: 0 14px;
+    line-height: 1.25;
+    box-sizing: border-box;
     border: 1px solid var(--line-strong);
     border-radius: 10px;
     background: #fcfdfe;
@@ -926,6 +931,78 @@ main {
     color: #c5d9ea;
     margin-bottom: 4px;
 }
+.wl-date-bar {
+    margin-top: 22px;
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(15, 41, 66, 0.04);
+}
+.wl-date-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.wl-date-sub {
+    margin-top: 3px;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+.wl-date-picker-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--navy);
+}
+.wl-date-picker-label input[type="date"] {
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: inherit;
+    color: var(--navy);
+    background: #f8fbfd;
+}
+.wl-date-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.wl-date-choices.compact {
+    margin-top: 2px;
+    margin-bottom: 10px;
+}
+.date-choice-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #f6fafe;
+    color: var(--navy);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.date-choice-btn:hover {
+    border-color: var(--blue);
+    background: #eaf4fc;
+}
+.date-choice-btn.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+}
 .wl-banner-bottom {
     display: flex;
     justify-content: space-between;
@@ -1132,9 +1209,13 @@ main {
 .field label small {
     font-weight: 400;
 }
-.field input {
+.field input:not([type="checkbox"]):not([type="radio"]),
+.field select {
     width: 100%;
-    padding: 12px 14px;
+    height: 46px;
+    padding: 0 14px;
+    line-height: 1.25;
+    box-sizing: border-box;
     border: 1px solid var(--line-strong);
     background: #fcfdfe;
     border-radius: 10px;
@@ -1145,10 +1226,12 @@ main {
         box-shadow 0.16s ease,
         background-color 0.16s ease;
 }
-.field input:hover {
+.field input:not([type="checkbox"]):not([type="radio"]):hover,
+.field select:hover {
     border-color: #9cb6cf;
 }
-.field input:focus {
+.field input:not([type="checkbox"]):not([type="radio"]):focus,
+.field select:focus {
     border-color: var(--blue);
     background: var(--white);
     box-shadow: 0 0 0 3px var(--ring);

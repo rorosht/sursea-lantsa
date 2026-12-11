@@ -19,7 +19,7 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->string('role', 20)->default('passenger')->index();
-            $table->string('contact', 30)->nullable();
+            $table->string('contact', 30)->nullable()->unique();
             $table->string('address')->nullable();
             $table->string('emergency_contact')->nullable();
             $table->string('title')->nullable();

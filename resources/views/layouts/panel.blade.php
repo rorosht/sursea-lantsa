@@ -198,7 +198,7 @@
         @if($isAdmin)
             <footer class="mini-footer">
                 <span>© 2026 SURSEA · Surigao City Maritime Development</span>
-                <span><a href="#">Privacy Policy</a> · <a href="#">Terms of Service</a></span>
+                <span><a href="{{ route('legal.privacy') }}">Privacy Policy</a> · <a href="{{ route('legal.terms') }}">Terms of Service</a></span>
             </footer>
         @else
             @include('partials.footer')

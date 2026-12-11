@@ -13,6 +13,18 @@
         <a href="{{ route('schedules') }}" class="btn btn-dark">View Live Trips @include('partials.icon', ['name' => 'arrow-right'])</a>
     </div>
 
+    @php
+        $homeSuggestions = $places ?? [];
+        if (! in_array('Surigao City Port', $homeSuggestions, true)) {
+            array_unshift($homeSuggestions, 'Surigao City Port');
+        }
+    @endphp
+    <datalist id="homePlacesList">
+        @foreach($homeSuggestions as $place)
+            <option value="{{ $place }}"></option>
+        @endforeach
+    </datalist>
+
     <form class="booking-card" method="GET" action="{{ route('schedules') }}">
         <div class="booking-head">
             <h2>Reserve Your Trip</h2>
@@ -22,19 +34,11 @@
         <div class="booking-grid">
             <label class="booking-field">
                 <span>FROM</span>
-                <select name="from">
-                    @foreach($places as $place)
-                        <option value="{{ $place }}" @selected($place === 'Dinagat')>{{ $place }}</option>
-                    @endforeach
-                </select>
+                <input type="text" name="from" list="homePlacesList" value="" placeholder="e.g. Surigao City Port" autocomplete="off">
             </label>
             <label class="booking-field">
                 <span>TO</span>
-                <select name="to">
-                    @foreach($places as $place)
-                        <option value="{{ $place }}" @selected($place === 'Surigao City')>{{ $place }}</option>
-                    @endforeach
-                </select>
+                <input type="text" name="to" list="homePlacesList" value="" placeholder="e.g. Dinagat" autocomplete="off">
             </label>
             <label class="booking-field">
                 <span>DATE OF TRAVEL</span>

@@ -67,19 +67,25 @@ roleTabs.forEach(function (tab) {
 
             var businessInput = document.getElementById("business");
             var lantsaInput = document.getElementById("lantsa");
+            var docBusiness = document.getElementById("doc_business_permit");
+            var docGov = document.getElementById("doc_government_id");
+            var docVessel = document.getElementById("doc_vessel_registration");
             if (businessInput) {
                 businessInput.required = isOperator;
             }
             if (lantsaInput) {
                 lantsaInput.required = isOperator;
             }
+            if (docBusiness) docBusiness.required = isOperator;
+            if (docGov) docGov.required = isOperator;
+            if (docVessel) docVessel.required = isOperator;
 
             if (!isOperator) {
                 setRegisterFieldError(businessInput, "business", "");
                 setRegisterFieldError(lantsaInput, "lantsa", "");
-                setRegisterFieldError(document.getElementById("doc_business_permit"), "documents.business_permit", "");
-                setRegisterFieldError(document.getElementById("doc_government_id"), "documents.government_id", "");
-                setRegisterFieldError(document.getElementById("doc_vessel_registration"), "documents.vessel_registration", "");
+                setRegisterFieldError(docBusiness, "documents.business_permit", "");
+                setRegisterFieldError(docGov, "documents.government_id", "");
+                setRegisterFieldError(docVessel, "documents.vessel_registration", "");
             }
         }
     });
@@ -203,7 +209,9 @@ if (registerForm) {
 
             docInputs.forEach(function (doc) {
                 var fileInput = document.getElementById(doc.id);
-                if (fileInput && fileInput.files && fileInput.files.length > 0) {
+                if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+                    addError(fileInput, doc.key, doc.label + " (PDF) is required when applying as an operator.");
+                } else {
                     var file = fileInput.files[0];
                     var fileNameLower = (file.name || "").toLowerCase();
                     var isPdf = file.type === "application/pdf" || fileNameLower.slice(-4) === ".pdf";

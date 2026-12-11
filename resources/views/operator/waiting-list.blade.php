@@ -39,12 +39,6 @@
             <p class="stat-label">Full trips</p>
             @include('partials.icon', ['name' => 'ship'])
         </div>
-        @php
-            $wlVessel = trim((string) (session('user')['lantsa'] ?? ''));
-            $fullTripsCount = $wlVessel !== ''
-                ? count(array_filter(\App\Http\Controllers\Controller::tripScheduleRecords($wlVessel), fn ($t) => ($t['seats_left'] ?? '') === 'Full'))
-                : 0;
-        @endphp
         <p class="stat-number">{{ $fullTripsCount }}</p>
         <p class="stat-note">With an active waiting list</p>
     </div>
@@ -80,6 +74,7 @@
                     <th>Position</th>
                     <th>Passenger</th>
                     <th>Route</th>
+                    <th>Departure Date &amp; Time</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Seat #</th>
@@ -101,6 +96,11 @@
                             <small class="muted">Ref {{ $row['ref'] }} · {{ $row['contact'] }}</small>
                         </td>
                         <td class="manifest-route-cell">{{ $row['route'] }}</td>
+                        <td class="nowrap">
+                            <strong>Port date: {{ $row['date'] ?? 'Today' }}</strong>
+                            <br>
+                            <small class="muted">{{ $row['departure'] ?? '—' }}</small>
+                        </td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
                         <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>
                         <td class="nowrap">
@@ -148,18 +148,20 @@
                                     <span class="muted">{{ $row['status'] }}</span>
                                 @endif
 
-                                <form method="POST" action="{{ route('operator.waitlist.delete', $row['ref']) }}" onsubmit="return confirm('Remove this waiting list entry?');">
-                                    @csrf
-                                    <button type="submit" class="btn btn-danger-outline btn-sm" title="Delete waiting list entry">
-                                        @include('partials.icon', ['name' => 'trash']) Delete
-                                    </button>
-                                </form>
+                                @if($row['status'] !== 'Waiting')
+                                    <form method="POST" action="{{ route('operator.waitlist.delete', $row['ref']) }}" onsubmit="return confirm('Remove this waiting list entry?');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-danger-outline btn-sm" title="Delete waiting list entry">
+                                            @include('partials.icon', ['name' => 'trash']) Delete
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="muted">No passengers on the waiting list.</td>
+                        <td colspan="10" class="muted">No passengers on the waiting list.</td>
                     </tr>
                 @endforelse
             </tbody>

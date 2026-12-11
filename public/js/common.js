@@ -86,6 +86,15 @@ function closeAccessibleModal(modal) {
     activeModalOpener.delete(modal);
 }
 
+document.querySelectorAll("[data-open-modal]").forEach(function (trigger) {
+    trigger.addEventListener("click", function () {
+        var targetModal = document.getElementById(trigger.dataset.openModal);
+        if (targetModal) {
+            openAccessibleModal(targetModal, trigger);
+        }
+    });
+});
+
 document.querySelectorAll(".modal").forEach(function (modal) {
     modal
         .querySelectorAll("[data-close-modal]")

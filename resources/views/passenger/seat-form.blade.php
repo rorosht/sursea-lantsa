@@ -76,7 +76,7 @@
         <div class="reserve-footer">
             <div class="summary-meta">
                 @include('partials.icon', ['name' => 'ticket'])
-                <span>Instant QR boarding ticket · Est. fare <strong id="liveFareEstimate" data-fare-per-pax="150">₱150</strong></span>
+                <span>Instant QR boarding ticket · Est. fare <strong id="liveFareEstimate" data-fare-per-pax="150" data-cargo-fee-per-item="{{ $trip['cargo_fee'] ?? 25 }}">₱150</strong></span>
             </div>
             <button type="submit" class="btn btn-blue btn-lg">Reserve Seat Now @include('partials.icon', ['name' => 'arrow-right'])</button>
         </div>

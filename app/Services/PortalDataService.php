@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Cargo;
 use App\Models\Lantsa;
 use App\Models\Manifest;
@@ -12,7 +13,6 @@ use App\Models\RouteRequest;
 use App\Models\Setting;
 use App\Models\Trip;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class PortalDataService
@@ -32,23 +32,37 @@ class PortalDataService
         ])->all();
     }
 
-    public static function activePassengerTicket(string $ticketType): ?array
+    /**
+     * Return [userId, username] when logged in as a passenger, or null otherwise.
+     *
+     * @return array{0: int|null, 1: string}|null
+     */
+    private static function currentPassengerSession(): ?array
     {
         $currentUser = session('user');
-        if (! $currentUser || ($currentUser['role'] ?? '') !== 'passenger') {
+        if (! is_array($currentUser) || ($currentUser['role'] ?? '') !== 'passenger') {
             return null;
         }
 
         $userId = $currentUser['id'] ?? null;
         $username = strtolower(trim((string) ($currentUser['username'] ?? '')));
-        if (! $userId && $username === '') {
+
+        return ($userId || $username !== '') ? [$userId, $username] : null;
+    }
+
+    public static function activePassengerTicket(string $ticketType): ?array
+    {
+        $passengerSession = self::currentPassengerSession();
+        if (! $passengerSession) {
             return null;
         }
+        [$userId, $username] = $passengerSession;
 
         $isWaitlist = ($ticketType === 'waitlist');
         $manifest = Manifest::forPassenger($userId, $username)
             ->where('is_waitlist', $isWaitlist)
             ->where('active_for_user', true)
+            ->whereNull('archived_at')
             ->whereNotIn('status', ['Cancelled'])
             ->latest()
             ->first();
@@ -58,22 +72,26 @@ class PortalDataService
         }
 
         $tripModel = TripLifecycleService::findTripForRecord($manifest->trip_code, $manifest->lantsa, $manifest->route, $manifest->departure);
+        $keepPendingWaitlist = $isWaitlist && $manifest->status === 'Waiting';
         if ($tripModel && (
-            in_array($tripModel->status, ['Completed', 'Cancelled'], true)
-            || in_array($tripModel->op_status, ['Completed', 'Cancelled'], true)
+            in_array($tripModel->status, ['Arrived', 'Completed', 'Cancelled'], true)
+            || in_array($tripModel->op_status, ['Arrived', 'Completed', 'Cancelled'], true)
         )) {
-            $manifest->active_for_user = false;
-            if ($tripModel->isCancelled() && $manifest->status !== 'Checked in') {
-                $manifest->status = 'Cancelled';
-                PassengerTransaction::where('ref', $manifest->ref)
-                    ->update(['status' => 'Cancelled']);
-            }
-            $manifest->save();
+            $tripIsCancelled = $tripModel->isCancelled();
+            if (! $keepPendingWaitlist || $tripIsCancelled) {
+                $manifest->active_for_user = false;
+                if ($tripIsCancelled && $manifest->status !== 'Checked in') {
+                    $manifest->status = 'Cancelled';
+                    PassengerTransaction::where('ref', $manifest->ref)
+                        ->update(['status' => 'Cancelled']);
+                }
+                $manifest->save();
 
-            return null;
+                return null;
+            }
         }
 
-        if ($manifest->trip_code && ! $tripModel) {
+        if ($manifest->trip_code && ! $tripModel && ! $keepPendingWaitlist) {
             $manifest->active_for_user = false;
             if ($manifest->status !== 'Checked in') {
                 $manifest->status = 'Cancelled';
@@ -133,6 +151,8 @@ class PortalDataService
             'passengers' => $manifest->passengers,
             'cargo_qty' => $manifest->cargo_qty,
             'route' => $origin.'-'.$destination.', '.$manifest->date.', '.$manifest->departure,
+            'date' => $manifest->date,
+            'departure' => $manifest->departure,
             'lantsa' => $manifest->lantsa,
             'contact' => $manifest->contact,
             'total' => (string) $manifest->total,
@@ -142,16 +162,11 @@ class PortalDataService
 
     public static function activeCargoTicket(): ?array
     {
-        $currentUser = session('user');
-        if (! $currentUser || ($currentUser['role'] ?? '') !== 'passenger') {
+        $passengerSession = self::currentPassengerSession();
+        if (! $passengerSession) {
             return null;
         }
-
-        $userId = $currentUser['id'] ?? null;
-        $username = strtolower(trim((string) ($currentUser['username'] ?? '')));
-        if (! $userId && $username === '') {
-            return null;
-        }
+        [$userId, $username] = $passengerSession;
 
         $cargoRefs = PassengerTransaction::where('type', 'cargo')
             ->whereNotIn('status', ['Cancelled', 'Failed'])
@@ -160,6 +175,7 @@ class PortalDataService
             ->all();
 
         $cargo = Cargo::forPassenger($userId, $cargoRefs)
+            ->whereNull('archived_at')
             ->whereIn('status', ['Pending', 'Checked in', 'In transit'])
             ->latest()
             ->first();
@@ -170,8 +186,8 @@ class PortalDataService
 
         $tripModel = TripLifecycleService::findTripForRecord($cargo->trip_code, $cargo->lantsa, $cargo->route, $cargo->departure);
         $tripClosed = ($tripModel && (
-            in_array($tripModel->status, ['Completed', 'Cancelled'], true)
-            || in_array($tripModel->op_status, ['Completed', 'Cancelled'], true)
+            in_array($tripModel->status, ['Arrived', 'Completed', 'Cancelled'], true)
+            || in_array($tripModel->op_status, ['Arrived', 'Completed', 'Cancelled'], true)
         )) || ($cargo->trip_code && ! $tripModel);
 
         if ($tripClosed && $cargo->status === 'Pending') {
@@ -213,8 +229,7 @@ class PortalDataService
 
     public static function hasActivePassengerOrCargoReservation(): bool
     {
-        $currentUser = session('user');
-        if (! $currentUser || ($currentUser['role'] ?? '') !== 'passenger') {
+        if (! self::currentPassengerSession()) {
             return false;
         }
 
@@ -240,12 +255,11 @@ class PortalDataService
 
     public static function passengerTransactions(): array
     {
-        $sessionUser = session('user', []);
-        $userId = $sessionUser['id'] ?? null;
-        $username = strtolower(trim((string) ($sessionUser['username'] ?? '')));
-        if (! $userId && $username === '') {
+        $passengerSession = self::currentPassengerSession();
+        if (! $passengerSession) {
             return [];
         }
+        [$userId, $username] = $passengerSession;
 
         $transactions = [];
         foreach (PassengerTransaction::forPassenger($userId, $username)->latest()->get() as $transaction) {
@@ -275,16 +289,63 @@ class PortalDataService
         return $transactions;
     }
 
+    public static function operatorActivityLogs(?int $userId = null, ?string $vesselName = null, int $limit = 100): array
+    {
+        $query = ActivityLog::where('role', 'operator');
+        $cleanVessel = trim((string) $vesselName);
+
+        if ($userId) {
+            $query->where('user_id', $userId);
+        } elseif ($cleanVessel !== '') {
+            $query->where('lantsa', $cleanVessel);
+        } else {
+            return [];
+        }
+
+        return $query->latest('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (ActivityLog $log): array => [
+                'time' => $log->created_at ? $log->created_at->format('M d, Y h:i A') : date('M d, Y h:i A'),
+                'module' => $log->module,
+                'action' => $log->action,
+                'detail' => $log->detail ?? '',
+                'status' => $log->status ?: 'Completed',
+            ])
+            ->all();
+    }
+
+    public static function adminAuditLogs(int $limit = 100): array
+    {
+        return ActivityLog::where('role', 'admin')
+            ->latest('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (ActivityLog $log): array => [
+                'time' => $log->created_at ? $log->created_at->format('M d, Y h:i A') : date('M d, Y h:i A'),
+                'module' => $log->module,
+                'action' => $log->action,
+                'target' => $log->detail ?? '',
+                'status' => $log->status ?: 'Completed',
+            ])
+            ->all();
+    }
+
     public static function passengerActivityLog(): array
     {
-        $activityLog = [];
+        $sessionUser = session('user', []);
+        $userId = isset($sessionUser['id']) ? (int) $sessionUser['id'] : null;
+
+        $entries = [];
         foreach (self::passengerTransactions() as $transaction) {
             $time = $transaction['date'];
             $action = $transaction['category'].' ('.$transaction['ref'].') · '.$transaction['route'].' · '.$transaction['lantsa'].' · ₱'.number_format((int) $transaction['total']);
             $module = $transaction['type'] === 'cargo' ? 'Cargo' : 'Reservations';
             $status = $transaction['status'];
+            $sortTs = strtotime((string) $time) ?: 0;
 
-            $activityLog[] = [
+            $entries[] = [
+                '_ts' => $sortTs,
                 0 => $time,
                 1 => $action,
                 2 => $module,
@@ -296,7 +357,37 @@ class PortalDataService
             ];
         }
 
-        return $activityLog;
+        if ($userId) {
+            $logs = ActivityLog::where('role', 'passenger')
+                ->where('user_id', $userId)
+                ->latest('id')
+                ->limit(100)
+                ->get();
+
+            foreach ($logs as $log) {
+                $time = $log->created_at ? $log->created_at->format('M d, Y h:i A') : date('M d, Y h:i A');
+                $desc = $log->detail ? $log->action.' · '.$log->detail : $log->action;
+                $entries[] = [
+                    '_ts' => $log->created_at ? $log->created_at->getTimestamp() : time(),
+                    0 => $time,
+                    1 => $desc,
+                    2 => $log->module,
+                    3 => $log->status ?: 'Completed',
+                    'time' => $time,
+                    'action' => $log->action,
+                    'detail' => $log->detail ?? '',
+                    'status' => $log->status ?: 'Completed',
+                ];
+            }
+        }
+
+        usort($entries, fn (array $a, array $b): int => $b['_ts'] <=> $a['_ts']);
+
+        return array_map(static function (array $item): array {
+            unset($item['_ts']);
+
+            return $item;
+        }, $entries);
     }
 
     public static function operatorStats(): array
@@ -366,13 +457,16 @@ class PortalDataService
         $approvedRoutes = [];
         $existingRouteNames = [];
         foreach ($query->get() as $routeRequest) {
+            $reqType = $routeRequest->type ?: 'Passenger & Cargo';
             $approvedRoutes[] = [
                 'id' => $routeRequest->code,
                 'route' => $routeRequest->route,
                 'port' => $routeRequest->port,
                 'fare' => $routeRequest->fare,
                 'cargo_fee' => $routeRequest->cargo_fee,
-                'type' => $routeRequest->type,
+                'type' => $reqType,
+                'seats' => $reqType === 'Cargo Only' ? 0 : ((int) ($routeRequest->seats ?? 40) ?: 40),
+                'cargo_capacity' => $reqType === 'Passenger Only' ? 0 : ((int) ($routeRequest->cargo_capacity ?? 50) ?: 50),
                 'status' => $routeRequest->operator_status ?: 'Active',
             ];
             $existingRouteNames[] = $routeRequest->route;
@@ -382,13 +476,23 @@ class PortalDataService
             $vessels = Lantsa::forVessel($vesselName)->whereIn('status', $allowedStatuses)->latest()->get();
             foreach ($vessels as $vessel) {
                 if (! in_array($vessel->route, $existingRouteNames, true)) {
+                    $vesselType = $vessel->type ?: 'Passenger & Cargo';
+                    $vesselCargoFee = (int) ($vessel->cargo_fee ?? Controller::CARGO_FEE);
+                    if ($vesselCargoFee <= 0 && $vesselType !== 'Passenger Only') {
+                        $vesselCargoFee = Controller::CARGO_FEE;
+                    }
+                    $vesselCargoCapacity = $vesselType === 'Passenger Only'
+                        ? 0
+                        : Controller::parseCurrencyInt((string) ($vessel->cargo_limit ?? ''), 50);
                     $approvedRoutes[] = [
                         'id' => $vessel->code,
                         'route' => $vessel->route,
                         'port' => $vessel->port,
-                        'fare' => (string) $vessel->fare,
-                        'cargo_fee' => '25 / item',
-                        'type' => $vessel->type ?: 'Passenger & Cargo',
+                        'fare' => $vesselType === 'Cargo Only' ? 'N/A' : (string) $vessel->fare,
+                        'cargo_fee' => $vesselType === 'Passenger Only' ? 'N/A' : ('₱'.$vesselCargoFee.' / item'),
+                        'type' => $vesselType,
+                        'seats' => $vesselType === 'Cargo Only' ? 0 : ((int) ($vessel->seats ?? 40) ?: 40),
+                        'cargo_capacity' => $vesselCargoCapacity,
                         'status' => $vessel->status,
                     ];
                 }
@@ -402,6 +506,7 @@ class PortalDataService
     {
         $requests = [];
         foreach (RouteRequest::latest()->get() as $routeRequest) {
+            $reqType = $routeRequest->type ?: 'Passenger & Cargo';
             $requests[] = [
                 'id' => $routeRequest->code,
                 'business' => $routeRequest->business,
@@ -411,8 +516,9 @@ class PortalDataService
                 'port' => $routeRequest->port,
                 'fare' => $routeRequest->fare,
                 'cargo_fee' => $routeRequest->cargo_fee,
-                'type' => $routeRequest->type,
-                'seats' => $routeRequest->seats,
+                'type' => $reqType,
+                'seats' => $reqType === 'Cargo Only' ? 0 : (int) ($routeRequest->seats ?? 40),
+                'cargo_capacity' => $reqType === 'Passenger Only' ? 0 : (int) ($routeRequest->cargo_capacity ?? 50),
                 'submitted' => $routeRequest->created_at ? $routeRequest->created_at->diffForHumans() : 'Today',
                 'notes' => $routeRequest->notes ?? '',
                 'status' => $routeRequest->status,
@@ -448,12 +554,18 @@ class PortalDataService
     {
         $normalizedRoute = TripLifecycleService::normalizeRouteLabel($routeRequest->route);
         $vesselCode = 'LR-'.$routeRequest->code;
-        $fare = Controller::parseCurrencyInt((string) $routeRequest->fare, Controller::PASSENGER_FARE);
         $type = $routeRequest->type ?: 'Passenger & Cargo';
+        $fare = $type === 'Cargo Only'
+            ? 0
+            : Controller::parseCurrencyInt((string) $routeRequest->fare, Controller::PASSENGER_FARE);
+        $cargoFee = $type === 'Passenger Only'
+            ? 0
+            : Controller::parseCurrencyInt((string) $routeRequest->cargo_fee, Controller::CARGO_FEE);
         $seats = $type === 'Cargo Only' ? 0 : ((int) $routeRequest->seats ?: 40);
-        $cargoLimit = $type === 'Passenger Only' ? '0 items' : '50 items';
+        $cargoCapacity = $type === 'Passenger Only' ? 0 : max(1, (int) ($routeRequest->cargo_capacity ?: 50));
+        $cargoLimit = $cargoCapacity.' items';
 
-        DB::transaction(function () use ($routeRequest, $vesselCode, $normalizedRoute, $type, $seats, $cargoLimit, $fare): void {
+        DB::transaction(function () use ($routeRequest, $vesselCode, $normalizedRoute, $type, $seats, $cargoLimit, $fare, $cargoFee): void {
             Lantsa::updateOrCreate(
                 ['code' => $vesselCode],
                 [
@@ -465,6 +577,7 @@ class PortalDataService
                     'seats' => $seats,
                     'cargo_limit' => $cargoLimit,
                     'fare' => $fare,
+                    'cargo_fee' => $cargoFee,
                     'status' => $routeRequest->operator_status ?: 'Active',
                 ]
             );
@@ -660,15 +773,17 @@ class PortalDataService
         $existingCodes = [];
 
         foreach (Lantsa::latest()->get() as $vessel) {
+            $vesselType = $vessel->type ?: 'Passenger & Cargo';
             $vessels[] = [
                 'id' => $vessel->code,
                 'lantsa' => $vessel->lantsa,
                 'operator' => $vessel->operator,
                 'route' => $vessel->route,
                 'port' => $vessel->port,
-                'type' => $vessel->type ?: 'Passenger & Cargo',
+                'type' => $vesselType,
                 'seats' => $vessel->seats,
                 'cargo_limit' => $vessel->cargo_limit,
+                'cargo_capacity' => $vesselType === 'Passenger Only' ? 0 : Controller::parseCurrencyInt((string) ($vessel->cargo_limit ?? ''), 50),
                 'fare' => $vessel->fare,
                 'status' => $vessel->status,
             ];
@@ -685,6 +800,7 @@ class PortalDataService
                 $operatorStatus = 'Active';
             }
             if ($routeRequest['status'] === 'Approved' && ! in_array($vesselCode, $existingCodes, true)) {
+                $reqCargoCap = ($routeRequest['type'] ?? '') === 'Passenger Only' ? 0 : (int) ($routeRequest['cargo_capacity'] ?? 50);
                 $vessels[] = [
                     'id' => $vesselCode,
                     'lantsa' => $routeRequest['lantsa'],
@@ -693,7 +809,8 @@ class PortalDataService
                     'port' => $routeRequest['port'],
                     'type' => $routeRequest['type'],
                     'seats' => $routeRequest['seats'] ?? 40,
-                    'cargo_limit' => '50 items',
+                    'cargo_limit' => $reqCargoCap.' items',
+                    'cargo_capacity' => $reqCargoCap,
                     'fare' => $routeRequest['fare'],
                     'status' => $operatorStatus,
                 ];
@@ -705,7 +822,7 @@ class PortalDataService
 
     public static function manifestRecords(?string $vesselFilter = null, ?string $tripCodeFilter = null): array
     {
-        $query = Manifest::orderBy('id');
+        $query = Manifest::whereNull('archived_at')->orderBy('id');
         if ($vesselFilter) {
             $query->forVessel($vesselFilter);
         }
@@ -713,9 +830,38 @@ class PortalDataService
             $query->where('trip_code', $tripCodeFilter);
         }
 
+        return array_reverse(self::formatManifestList($query->get()));
+    }
+
+    public static function waitlistRecords(?string $vesselFilter = null, ?string $tripCodeFilter = null): array
+    {
+        $query = Manifest::whereNull('archived_at')->where(function ($subQuery) {
+            $subQuery->where('is_waitlist', true)
+                ->orWhereIn('status', ['Waiting', 'Moved to seat']);
+        })->orderBy('id');
+
+        if ($vesselFilter) {
+            $query->forVessel($vesselFilter);
+        }
+        if ($tripCodeFilter) {
+            $query->where('trip_code', $tripCodeFilter);
+        }
+
+        return self::formatManifestList($query->get(), true);
+    }
+
+    /**
+     * Format manifests with per-trip queue positions for Manifest and Waiting List views.
+     *
+     * @param  iterable<int, Manifest>  $manifests
+     * @return array<int, array<string, mixed>>
+     */
+    private static function formatManifestList(iterable $manifests, bool $includeWaitlistId = false): array
+    {
         $positionCounters = [];
         $records = [];
-        foreach ($query->get() as $manifest) {
+
+        foreach ($manifests as $manifest) {
             $cargoDesc = $manifest->cargo_desc ?: ($manifest->cargo_qty > 0 ? $manifest->cargo_qty.' item(s)' : 'None');
             $position = null;
             if ($manifest->status !== 'Cancelled') {
@@ -724,7 +870,7 @@ class PortalDataService
                 $position = $positionCounters[$bucket];
             }
 
-            $records[] = [
+            $item = [
                 'ref' => $manifest->ref,
                 'trip_code' => $manifest->trip_code,
                 'position' => $position ?? '—',
@@ -741,50 +887,12 @@ class PortalDataService
                 'total' => $manifest->total,
                 'status' => $manifest->status,
             ];
-        }
 
-        return array_reverse($records);
-    }
-
-    public static function waitlistRecords(?string $vesselFilter = null, ?string $tripCodeFilter = null): array
-    {
-        $query = Manifest::where(function ($subQuery) {
-            $subQuery->where('is_waitlist', true)
-                ->orWhereIn('status', ['Waiting', 'Moved to seat']);
-        })->orderBy('id');
-
-        if ($vesselFilter) {
-            $query->forVessel($vesselFilter);
-        }
-        if ($tripCodeFilter) {
-            $query->where('trip_code', $tripCodeFilter);
-        }
-
-        $queueCounters = [];
-        $records = [];
-        foreach ($query->get() as $manifest) {
-            $position = null;
-            if ($manifest->status !== 'Cancelled') {
-                $bucketKey = ($manifest->trip_code ?: $manifest->route).'|'.$manifest->lantsa;
-                $queueCounters[$bucketKey] = ($queueCounters[$bucketKey] ?? 0) + 1;
-                $position = $queueCounters[$bucketKey];
+            if ($includeWaitlistId) {
+                $item['id'] = 'WL-'.$manifest->id;
             }
-            $records[] = [
-                'id' => 'WL-'.$manifest->id,
-                'trip_code' => $manifest->trip_code,
-                'position' => $position ?? '—',
-                'ref' => $manifest->ref,
-                'name' => $manifest->name,
-                'contact' => $manifest->contact,
-                'route' => TripLifecycleService::normalizeRouteLabel($manifest->route),
-                'lantsa' => $manifest->lantsa,
-                'passengers' => $manifest->passengers,
-                'seat_number' => $manifest->seat_number,
-                'cargo_qty' => $manifest->cargo_qty,
-                'cargo_desc' => $manifest->cargo_desc ?: ($manifest->cargo_qty > 0 ? $manifest->cargo_qty.' item(s)' : 'None'),
-                'total' => $manifest->total,
-                'status' => $manifest->status,
-            ];
+
+            $records[] = $item;
         }
 
         return $records;
@@ -792,7 +900,7 @@ class PortalDataService
 
     public static function cargoRecords(?string $vesselFilter = null, ?string $tripCodeFilter = null): array
     {
-        $query = Cargo::latest();
+        $query = Cargo::whereNull('archived_at')->latest();
         if ($vesselFilter) {
             $query->forVessel($vesselFilter);
         }
@@ -835,6 +943,7 @@ class PortalDataService
         $occupied = [];
 
         $manifests = Manifest::where('trip_code', $trip->code)
+            ->whereNull('archived_at')
             ->whereNotIn('status', ['Cancelled'])
             ->whereNotNull('seat_number')
             ->where('seat_number', '!=', '')
@@ -923,351 +1032,60 @@ class PortalDataService
         return ['ok' => true, 'seat' => implode(', ', $seats), 'error' => null];
     }
 
-    public static function normalizeReportPeriod(?string $period): string
-    {
-        $normalized = strtolower(trim((string) $period));
+    public static function normalizeReportPeriod(?string $period): string { return ReportService::normalizePeriod($period); }
 
-        return in_array($normalized, ['daily', 'weekly', 'monthly'], true) ? $normalized : 'daily';
+    public static function reportPeriodRange(string $period): array { return ReportService::periodRange($period); }
+
+    public static function emptyRevenueBreakdown(?string $period = null): array { return ReportService::emptyBreakdown($period); }
+
+    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null): array
+    {
+        return ReportService::operatorBreakdown($vesselName, $period, $tripCodeFilter);
+    }
+
+    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null): array
+    {
+        return ReportService::adminReport($period, $vesselFilter, $tripFilter);
     }
 
     /**
-     * @return array{period: string, label: string, range_label: string, start: Carbon, end: Carbon}
+     * Resolve the per-item cargo freight fee configured for a vessel & route, falling back to Controller::CARGO_FEE.
      */
-    public static function reportPeriodRange(string $period): array
+    public static function resolveRouteCargoFee(?string $vesselName, ?string $routeName): int
     {
-        $period = self::normalizeReportPeriod($period);
-        $now = Carbon::now();
+        $vesselKey = strtolower(trim((string) $vesselName));
+        $normalizedRouteKey = strtolower(TripLifecycleService::normalizeRouteLabel((string) $routeName));
 
-        return match ($period) {
-            'weekly' => [
-                'period' => 'weekly',
-                'label' => 'Weekly',
-                'range_label' => $now->copy()->startOfWeek()->format('M d').' – '.$now->copy()->endOfWeek()->format('M d, Y'),
-                'start' => $now->copy()->startOfWeek(),
-                'end' => $now->copy()->endOfWeek(),
-            ],
-            'monthly' => [
-                'period' => 'monthly',
-                'label' => 'Monthly',
-                'range_label' => $now->format('F Y'),
-                'start' => $now->copy()->startOfMonth(),
-                'end' => $now->copy()->endOfMonth(),
-            ],
-            default => [
-                'period' => 'daily',
-                'label' => 'Daily',
-                'range_label' => $now->format('M d, Y'),
-                'start' => $now->copy()->startOfDay(),
-                'end' => $now->copy()->endOfDay(),
-            ],
-        };
-    }
-
-    public static function emptyRevenueBreakdown(?string $period = null): array
-    {
-        $meta = $period ? self::reportPeriodRange($period) : null;
-
-        return [
-            'period' => $meta['period'] ?? 'daily',
-            'period_label' => $meta['label'] ?? 'Daily',
-            'range_label' => $meta['range_label'] ?? Carbon::now()->format('M d, Y'),
-            'trip_rows' => [],
-            'trip_count' => 0,
-            'completed_trips' => 0,
-            'total_passengers' => 0,
-            'total_seat_capacity' => 0,
-            'passenger_revenue' => 0,
-            'total_cargo_items' => 0,
-            'total_cargo_capacity' => 0,
-            'cargo_revenue' => 0,
-            'gross_revenue' => 0,
-            'utilization_pct' => 0,
-        ];
-    }
-
-    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null): array
-    {
-        $tripsQuery = Trip::latest();
-        $manifestsQuery = Manifest::query();
-        $cargosQuery = Cargo::query();
-
-        if ($vesselName) {
-            $tripsQuery->forVessel($vesselName);
-            $manifestsQuery->forVessel($vesselName);
-            $cargosQuery->forVessel($vesselName);
-        }
-
-        $rangeMeta = $period !== null ? self::reportPeriodRange($period) : null;
-        if ($rangeMeta !== null) {
-            $bounds = [$rangeMeta['start'], $rangeMeta['end']];
-            $tripsQuery->whereBetween('created_at', $bounds);
-            $manifestsQuery->whereBetween('created_at', $bounds);
-            $cargosQuery->whereBetween('created_at', $bounds);
-        }
-
-        $trips = $tripsQuery->get();
-        $activeManifests = $manifestsQuery->whereNotIn('status', ['Cancelled', 'Waiting'])->get();
-        $activeCargos = $cargosQuery->whereNotIn('status', ['Cancelled', 'Failed'])->get();
-
-        $manifestByTrip = [];
-        $unlinkedManifests = [];
-        foreach ($activeManifests as $manifest) {
-            if ($manifest->trip_code) {
-                $manifestByTrip[$manifest->trip_code][] = $manifest;
-            } else {
-                $unlinkedManifests[] = $manifest;
-            }
-        }
-
-        $cargoByTrip = [];
-        $unlinkedCargos = [];
-        foreach ($activeCargos as $cargo) {
-            if ($cargo->trip_code) {
-                $cargoByTrip[$cargo->trip_code][] = $cargo;
-            } else {
-                $unlinkedCargos[] = $cargo;
-            }
-        }
-
-        $tripRows = [];
-        $totalPassengers = 0;
-        $totalSeatCapacity = 0;
-        $totalPassengerRevenue = 0;
-        $totalCargoItems = 0;
-        $totalCargoRevenue = 0;
-        $completedTripsCount = 0;
-
-        foreach ($trips as $trip) {
-            $tripManifests = $manifestByTrip[$trip->code] ?? [];
-            unset($manifestByTrip[$trip->code]);
-            foreach ($unlinkedManifests as $idx => $m) {
-                if ($m->route === $trip->route && $m->lantsa === $trip->lantsa) {
-                    $tripManifests[] = $m;
-                    unset($unlinkedManifests[$idx]);
+        if ($vesselKey !== '') {
+            $vessels = Lantsa::whereRaw('LOWER(TRIM(lantsa)) = ?', [$vesselKey])->latest()->get();
+            foreach ($vessels as $vessel) {
+                $vesselRouteKey = strtolower(TripLifecycleService::normalizeRouteLabel((string) $vessel->route));
+                if ($normalizedRouteKey === '' || $vesselRouteKey === $normalizedRouteKey) {
+                    $fee = (int) ($vessel->cargo_fee ?? 0);
+                    if ($fee > 0) {
+                        return $fee;
+                    }
                 }
             }
 
-            $tripCargos = $cargoByTrip[$trip->code] ?? [];
-            unset($cargoByTrip[$trip->code]);
-            foreach ($unlinkedCargos as $idx => $c) {
-                if ($c->route === $trip->route && $c->lantsa === $trip->lantsa) {
-                    $tripCargos[] = $c;
-                    unset($unlinkedCargos[$idx]);
+            $requests = RouteRequest::whereRaw('LOWER(TRIM(lantsa)) = ?', [$vesselKey])
+                ->where('status', 'Approved')
+                ->where('operator_status', '!=', 'Deleted')
+                ->latest()
+                ->get();
+            foreach ($requests as $req) {
+                $reqRouteKey = strtolower(TripLifecycleService::normalizeRouteLabel((string) $req->route));
+                if ($normalizedRouteKey === '' || $reqRouteKey === $normalizedRouteKey) {
+                    if ($req->type !== 'Passenger Only') {
+                        $parsed = Controller::parseCurrencyInt((string) $req->cargo_fee, 0);
+                        if ($parsed > 0) {
+                            return $parsed;
+                        }
+                    }
                 }
             }
-
-            $status = $trip->op_status ?: $trip->status;
-            $isCancelledTrip = $trip->isCancelled();
-
-            $paxCount = 0;
-            $paxRev = 0;
-            foreach ($tripManifests as $m) {
-                $paxCount += (int) $m->passengers;
-                $paxRev += (int) $m->total;
-            }
-            if (! $isCancelledTrip && count($tripManifests) === 0 && (int) $trip->reserved > 0) {
-                $paxCount = (int) $trip->reserved;
-                $paxRev = $paxCount * Controller::PASSENGER_FARE;
-            }
-
-            $cargoItems = 0;
-            $cargoRev = 0;
-            foreach ($tripCargos as $c) {
-                $cargoItems += (int) $c->qty;
-                $cargoRev += $c->fee !== null ? (int) $c->fee : ((int) $c->qty * Controller::CARGO_FEE);
-            }
-            if (! $isCancelledTrip && count($tripCargos) === 0 && (int) $trip->cargo_count > 0) {
-                $cargoItems = (int) $trip->cargo_count;
-                $cargoRev = $cargoItems * Controller::CARGO_FEE;
-            }
-
-            $capacity = $isCancelledTrip ? 0 : (int) $trip->capacity;
-            if ($status === 'Completed') {
-                $completedTripsCount++;
-            }
-
-            $tripRows[] = [
-                'code' => $trip->code,
-                'date' => $trip->date ?: ($trip->created_at ? $trip->created_at->format('M d, Y') : date('M d, Y')),
-                'departure' => $trip->departure,
-                'route' => TripLifecycleService::normalizeRouteLabel($trip->route),
-                'lantsa' => $trip->lantsa,
-                'operator' => $trip->operator,
-                'passengers' => $paxCount,
-                'capacity' => $capacity,
-                'passenger_revenue' => $paxRev,
-                'cargo_items' => $cargoItems,
-                'cargo_revenue' => $cargoRev,
-                'gross_revenue' => $paxRev + $cargoRev,
-                'status' => $status,
-            ];
-
-            $totalPassengers += $paxCount;
-            $totalSeatCapacity += $capacity;
-            $totalPassengerRevenue += $paxRev;
-            $totalCargoItems += $cargoItems;
-            $totalCargoRevenue += $cargoRev;
         }
 
-        $orphanPax = 0;
-        $orphanPaxRev = 0;
-        foreach (array_merge($unlinkedManifests, ...array_values($manifestByTrip)) as $m) {
-            $orphanPax += (int) $m->passengers;
-            $orphanPaxRev += (int) $m->total;
-        }
-        $orphanCargoQty = 0;
-        $orphanCargoRev = 0;
-        foreach (array_merge($unlinkedCargos, ...array_values($cargoByTrip)) as $c) {
-            $orphanCargoQty += (int) $c->qty;
-            $orphanCargoRev += $c->fee !== null ? (int) $c->fee : ((int) $c->qty * Controller::CARGO_FEE);
-        }
-
-        if ($orphanPax > 0 || $orphanCargoQty > 0) {
-            $totalPassengers += $orphanPax;
-            $totalPassengerRevenue += $orphanPaxRev;
-            $totalCargoItems += $orphanCargoQty;
-            $totalCargoRevenue += $orphanCargoRev;
-            $tripRows[] = [
-                'code' => 'UNLINKED',
-                'departure' => 'Archived / Unlinked',
-                'route' => 'Previously recorded crossings',
-                'passengers' => $orphanPax,
-                'capacity' => 0,
-                'passenger_revenue' => $orphanPaxRev,
-                'cargo_items' => $orphanCargoQty,
-                'cargo_revenue' => $orphanCargoRev,
-                'gross_revenue' => $orphanPaxRev + $orphanCargoRev,
-                'status' => 'Completed',
-            ];
-        }
-
-        $grossRevenue = $totalPassengerRevenue + $totalCargoRevenue;
-        $totalCargoCapacity = max(0, count($trips) * 20);
-        $utilizationPct = $totalSeatCapacity > 0
-            ? round(min(100, ($totalPassengers / $totalSeatCapacity) * 100), 1)
-            : 0;
-
-        return [
-            'period' => $rangeMeta['period'] ?? 'daily',
-            'period_label' => $rangeMeta['label'] ?? 'Daily',
-            'range_label' => $rangeMeta['range_label'] ?? Carbon::now()->format('M d, Y'),
-            'trip_rows' => $tripRows,
-            'trip_count' => count($trips),
-            'completed_trips' => $completedTripsCount,
-            'total_passengers' => $totalPassengers,
-            'total_seat_capacity' => $totalSeatCapacity,
-            'passenger_revenue' => $totalPassengerRevenue,
-            'total_cargo_items' => $totalCargoItems,
-            'total_cargo_capacity' => $totalCargoCapacity,
-            'cargo_revenue' => $totalCargoRevenue,
-            'gross_revenue' => $grossRevenue,
-            'utilization_pct' => $utilizationPct,
-        ];
-    }
-
-    /**
-     * Network-wide operations and revenue report for Admin (daily, weekly, or monthly),
-     * broken down by operator/vessel and by route.
-     */
-    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null): array
-    {
-        $range = self::reportPeriodRange($period);
-        $bounds = [$range['start'], $range['end']];
-        $vesselFilter = trim((string) $vesselFilter) !== '' ? trim((string) $vesselFilter) : null;
-
-        $breakdown = self::operatorTripRevenueBreakdown($vesselFilter, $range['period']);
-
-        $checkedInQuery = Manifest::where('status', 'Checked in')->whereBetween('created_at', $bounds);
-        if ($vesselFilter) {
-            $checkedInQuery->forVessel($vesselFilter);
-        }
-        $checkedInPassengers = (int) $checkedInQuery->sum('passengers');
-
-        $byOperator = [];
-        $byRoute = [];
-
-        foreach ($breakdown['trip_rows'] as $row) {
-            $routeKey = $row['route'] ?: 'Unassigned Route';
-            $byRoute[$routeKey] ??= [
-                'route' => $routeKey,
-                'total_trips' => 0,
-                'completed_trips' => 0,
-                'passengers' => 0,
-                'passenger_revenue' => 0,
-                'cargo_items' => 0,
-                'cargo_revenue' => 0,
-                'gross_revenue' => 0,
-            ];
-            if (($row['code'] ?? '') !== 'UNLINKED') {
-                $byRoute[$routeKey]['total_trips']++;
-                if (($row['status'] ?? '') === 'Completed') {
-                    $byRoute[$routeKey]['completed_trips']++;
-                }
-            }
-            $byRoute[$routeKey]['passengers'] += (int) $row['passengers'];
-            $byRoute[$routeKey]['passenger_revenue'] += (int) $row['passenger_revenue'];
-            $byRoute[$routeKey]['cargo_items'] += (int) $row['cargo_items'];
-            $byRoute[$routeKey]['cargo_revenue'] += (int) $row['cargo_revenue'];
-            $byRoute[$routeKey]['gross_revenue'] += (int) $row['gross_revenue'];
-
-            $isUnlinked = ($row['code'] ?? '') === 'UNLINKED';
-            $vesselKey = $isUnlinked ? 'Archived / Unlinked' : ($row['lantsa'] ?: 'Unassigned Vessel');
-            $byOperator[$vesselKey] ??= [
-                'operator' => $isUnlinked ? 'Unlinked / Archived' : ($row['operator'] ?: 'Operator'),
-                'lantsa' => $vesselKey,
-                'total_trips' => 0,
-                'completed_trips' => 0,
-                'passengers' => 0,
-                'passenger_revenue' => 0,
-                'cargo_items' => 0,
-                'cargo_revenue' => 0,
-                'gross_revenue' => 0,
-            ];
-            if (! $isUnlinked) {
-                $byOperator[$vesselKey]['total_trips']++;
-                if (($row['status'] ?? '') === 'Completed') {
-                    $byOperator[$vesselKey]['completed_trips']++;
-                }
-            }
-            $byOperator[$vesselKey]['passengers'] += (int) $row['passengers'];
-            $byOperator[$vesselKey]['passenger_revenue'] += (int) $row['passenger_revenue'];
-            $byOperator[$vesselKey]['cargo_items'] += (int) $row['cargo_items'];
-            $byOperator[$vesselKey]['cargo_revenue'] += (int) $row['cargo_revenue'];
-            $byOperator[$vesselKey]['gross_revenue'] += (int) $row['gross_revenue'];
-        }
-
-        $totalTrips = $breakdown['trip_count'];
-        $completedTrips = $breakdown['completed_trips'];
-        $completionPct = $totalTrips > 0 ? (int) round(($completedTrips / $totalTrips) * 100) : 0;
-
-        $operatorsList = User::where('role', 'operator')
-            ->where('approved', true)
-            ->whereNotNull('lantsa')
-            ->where('lantsa', '!=', '')
-            ->orderBy('business')
-            ->get(['business', 'lantsa'])
-            ->map(fn ($u) => ['business' => $u->business ?: $u->lantsa, 'lantsa' => $u->lantsa])
-            ->unique('lantsa')
-            ->values()
-            ->all();
-
-        return [
-            'period' => $range['period'],
-            'period_label' => $range['label'],
-            'range_label' => $range['range_label'],
-            'vessel_filter' => $vesselFilter,
-            'total_trips' => $totalTrips,
-            'completed_trips' => $completedTrips,
-            'completion_pct' => $completionPct,
-            'checked_in_passengers' => $checkedInPassengers,
-            'total_passengers' => $breakdown['total_passengers'],
-            'cargo_items' => $breakdown['total_cargo_items'],
-            'passenger_revenue' => $breakdown['passenger_revenue'],
-            'cargo_revenue' => $breakdown['cargo_revenue'],
-            'gross_revenue' => $breakdown['gross_revenue'],
-            'operator_rows' => array_values($byOperator),
-            'route_rows' => array_values($byRoute),
-            'operators_list' => $operatorsList,
-        ];
+        return Controller::CARGO_FEE;
     }
 }

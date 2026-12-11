@@ -23,7 +23,15 @@ class Cargo extends Model
         'lantsa',
         'fee',
         'status',
+        'archived_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'archived_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {

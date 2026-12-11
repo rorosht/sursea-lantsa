@@ -17,6 +17,122 @@ function revealOperatorEditBox(box) {
     }
 }
 
+function syncRouteFeeFields(typeSelect, fareInput, cargoFeeInput, seatsInput, cargoCapInput) {
+    if (!typeSelect || !fareInput || !cargoFeeInput) return;
+    var serviceType = typeSelect.value;
+
+    if (serviceType === "Cargo Only") {
+        if (fareInput.value.trim() !== "" && fareInput.value.trim().toUpperCase() !== "N/A") {
+            fareInput.dataset.prevValue = fareInput.value;
+        }
+        fareInput.value = "N/A";
+        fareInput.disabled = true;
+        fareInput.required = false;
+
+        cargoFeeInput.disabled = false;
+        cargoFeeInput.required = true;
+        if (cargoFeeInput.value.trim() === "" || cargoFeeInput.value.trim().toUpperCase() === "N/A") {
+            cargoFeeInput.value = cargoFeeInput.dataset.prevValue || "₱25 / item";
+        }
+
+        if (seatsInput) {
+            if (parseInt(seatsInput.value || "0", 10) > 0) {
+                seatsInput.dataset.prevValue = seatsInput.value;
+            }
+            seatsInput.value = "0";
+            seatsInput.disabled = true;
+            seatsInput.required = false;
+        }
+        if (cargoCapInput) {
+            cargoCapInput.disabled = false;
+            cargoCapInput.required = true;
+            if (parseInt(cargoCapInput.value || "0", 10) <= 0) {
+                cargoCapInput.value = cargoCapInput.dataset.prevValue || cargoCapInput.dataset.defaultValue || "50";
+            }
+        }
+    } else if (serviceType === "Passenger Only") {
+        if (cargoFeeInput.value.trim() !== "" && cargoFeeInput.value.trim().toUpperCase() !== "N/A") {
+            cargoFeeInput.dataset.prevValue = cargoFeeInput.value;
+        }
+        cargoFeeInput.value = "N/A";
+        cargoFeeInput.disabled = true;
+        cargoFeeInput.required = false;
+
+        fareInput.disabled = false;
+        fareInput.required = true;
+        if (fareInput.value.trim() === "" || fareInput.value.trim().toUpperCase() === "N/A") {
+            fareInput.value = fareInput.dataset.prevValue || "₱150";
+        }
+
+        if (cargoCapInput) {
+            if (parseInt(cargoCapInput.value || "0", 10) > 0) {
+                cargoCapInput.dataset.prevValue = cargoCapInput.value;
+            }
+            cargoCapInput.value = "0";
+            cargoCapInput.disabled = true;
+            cargoCapInput.required = false;
+        }
+        if (seatsInput) {
+            seatsInput.disabled = false;
+            seatsInput.required = true;
+            if (parseInt(seatsInput.value || "0", 10) <= 0) {
+                seatsInput.value = seatsInput.dataset.prevValue || seatsInput.dataset.defaultValue || "40";
+            }
+        }
+    } else {
+        fareInput.disabled = false;
+        fareInput.required = true;
+        if (fareInput.value.trim() === "" || fareInput.value.trim().toUpperCase() === "N/A") {
+            fareInput.value = fareInput.dataset.prevValue || "₱150";
+        }
+
+        cargoFeeInput.disabled = false;
+        cargoFeeInput.required = true;
+        if (cargoFeeInput.value.trim() === "" || cargoFeeInput.value.trim().toUpperCase() === "N/A") {
+            cargoFeeInput.value = cargoFeeInput.dataset.prevValue || "₱25 / item";
+        }
+
+        if (seatsInput) {
+            seatsInput.disabled = false;
+            seatsInput.required = true;
+            if (parseInt(seatsInput.value || "0", 10) <= 0) {
+                seatsInput.value = seatsInput.dataset.prevValue || seatsInput.dataset.defaultValue || "40";
+            }
+        }
+        if (cargoCapInput) {
+            cargoCapInput.disabled = false;
+            cargoCapInput.required = true;
+            if (parseInt(cargoCapInput.value || "0", 10) <= 0) {
+                cargoCapInput.value = cargoCapInput.dataset.prevValue || cargoCapInput.dataset.defaultValue || "50";
+            }
+        }
+    }
+}
+
+var reqRouteType = document.getElementById("req_type");
+var reqRouteFare = document.getElementById("req_fare");
+var reqRouteCargoFee = document.getElementById("req_cargo_fee");
+var reqRouteSeats = document.getElementById("req_seats");
+var reqRouteCargoCap = document.getElementById("req_cargo_capacity");
+if (reqRouteType && reqRouteFare && reqRouteCargoFee) {
+    reqRouteType.addEventListener("change", function () {
+        syncRouteFeeFields(reqRouteType, reqRouteFare, reqRouteCargoFee, reqRouteSeats, reqRouteCargoCap);
+    });
+    syncRouteFeeFields(reqRouteType, reqRouteFare, reqRouteCargoFee, reqRouteSeats, reqRouteCargoCap);
+}
+
+var editRouteType = document.getElementById("edit_route_type");
+var editRouteFare = document.getElementById("edit_route_fare");
+var editRouteCargoFee = document.getElementById("edit_route_cargo_fee");
+var editRouteSeats = document.getElementById("edit_route_seats");
+var editRouteCargoCap = document.getElementById("edit_route_cargo_capacity");
+if (editRouteType && editRouteFare && editRouteCargoFee) {
+    editRouteType.addEventListener("change", function () {
+        syncRouteFeeFields(editRouteType, editRouteFare, editRouteCargoFee, editRouteSeats, editRouteCargoCap);
+    });
+    syncRouteFeeFields(editRouteType, editRouteFare, editRouteCargoFee, editRouteSeats, editRouteCargoCap);
+}
+
 document.querySelectorAll("[data-edit-op-route]").forEach(function (btn) {
     btn.addEventListener("click", function () {
         var box = document.getElementById("editOperatorRouteBox");
@@ -37,15 +153,134 @@ document.querySelectorAll("[data-edit-op-route]").forEach(function (btn) {
             legacyRouteInput.value = rawRoute;
         }
         document.getElementById("edit_route_port").value = btn.dataset.port || "";
-        document.getElementById("edit_route_fare").value = btn.dataset.fare || "";
-        document.getElementById("edit_route_cargo_fee").value = btn.dataset.cargoFee || "";
-        document.getElementById("edit_route_type").value = btn.dataset.type || "Passenger & Cargo";
+        var fareEl = document.getElementById("edit_route_fare");
+        var cargoFeeEl = document.getElementById("edit_route_cargo_fee");
+        var seatsEl = document.getElementById("edit_route_seats");
+        var cargoCapEl = document.getElementById("edit_route_cargo_capacity");
+        var typeEl = document.getElementById("edit_route_type");
+        if (fareEl) {
+            delete fareEl.dataset.prevValue;
+            fareEl.value = btn.dataset.fare || "";
+        }
+        if (cargoFeeEl) {
+            delete cargoFeeEl.dataset.prevValue;
+            cargoFeeEl.value = btn.dataset.cargoFee || "";
+        }
+        if (seatsEl) {
+            delete seatsEl.dataset.prevValue;
+            seatsEl.value = btn.dataset.seats || seatsEl.dataset.defaultValue || "40";
+        }
+        if (cargoCapEl) {
+            delete cargoCapEl.dataset.prevValue;
+            cargoCapEl.value = btn.dataset.cargoCapacity || cargoCapEl.dataset.defaultValue || "50";
+        }
+        if (typeEl) {
+            typeEl.value = btn.dataset.type || "Passenger & Cargo";
+        }
         document.getElementById("edit_route_status").value = btn.dataset.status || "Active";
+        syncRouteFeeFields(typeEl, fareEl, cargoFeeEl, seatsEl, cargoCapEl);
         revealOperatorEditBox(box);
     });
 });
 
-var editTripRouteSelect = document.getElementById("edit_trip_route");
+function syncTripFormServiceMode(cfg) {
+    if (!cfg || !cfg.routeSelect || !cfg.statusSelect) return;
+    var opt = cfg.routeSelect.options[cfg.routeSelect.selectedIndex];
+    if (!opt) return;
+
+    var serviceType = opt.dataset.type || "Passenger & Cargo";
+    var isCargoOnly = serviceType === "Cargo Only";
+    var isPassengerOnly = serviceType === "Passenger Only";
+
+    if (cfg.cargoModeFieldWrap) {
+        cfg.cargoModeFieldWrap.classList.toggle("hidden", !isCargoOnly);
+    }
+    if (cfg.subtitleEl && cfg.defaultSubtitleText && cfg.cargoSubtitleText) {
+        cfg.subtitleEl.textContent = isCargoOnly ? cfg.cargoSubtitleText : cfg.defaultSubtitleText;
+    }
+
+    (cfg.seatWraps || []).forEach(function (wrap) {
+        if (wrap) wrap.classList.toggle("hidden", isCargoOnly);
+    });
+    (cfg.seatInputs || []).forEach(function (inp) {
+        if (!inp) return;
+        inp.disabled = isCargoOnly;
+        inp.required = !isCargoOnly;
+    });
+
+    if (cfg.capacityInput && !isCargoOnly) {
+        var currentCap = parseInt(cfg.capacityInput.value || "0", 10);
+        if (opt.dataset.seats && cfg === addTripConfig && (!cfg.capacityInput.dataset.userEdited || currentCap <= 0)) {
+            cfg.capacityInput.value = opt.dataset.seats;
+        } else if (!currentCap || currentCap <= 0) {
+            cfg.capacityInput.value = opt.dataset.seats || cfg.capacityInput.dataset.defaultSeats || "40";
+        }
+    }
+
+    var passengerOnlyStatuses = ["Available", "Almost Full", "Full"];
+    Array.from(cfg.statusSelect.options).forEach(function (statusOpt) {
+        var hideOption =
+            (isCargoOnly && passengerOnlyStatuses.indexOf(statusOpt.value) !== -1) ||
+            (isPassengerOnly && statusOpt.value === "Cargo Only");
+        statusOpt.hidden = hideOption;
+        statusOpt.disabled = hideOption;
+    });
+
+    var currentStatus = cfg.statusSelect.value;
+    if (isCargoOnly && passengerOnlyStatuses.indexOf(currentStatus) !== -1) {
+        cfg.statusSelect.value = "Cargo Only";
+    } else if (!isCargoOnly && currentStatus === "Cargo Only") {
+        cfg.statusSelect.value = "Available";
+    }
+
+    if (cfg.submitBtn && cfg.defaultSubmitText && cfg.cargoSubmitText) {
+        cfg.submitBtn.textContent = isCargoOnly ? cfg.cargoSubmitText : cfg.defaultSubmitText;
+    }
+}
+
+var addTripConfig = {
+    routeSelect: document.getElementById("route"),
+    statusSelect: document.getElementById("status"),
+    seatWraps: [document.getElementById("addSeatCapacityWrap")],
+    seatInputs: [document.getElementById("capacity")],
+    capacityInput: document.getElementById("capacity"),
+    cargoModeFieldWrap: document.getElementById("addCargoModeFieldWrap"),
+    subtitleEl: document.getElementById("addTripSubtitle"),
+    defaultSubtitleText: "Schedule a departure on one of your administrator-approved routes with seat capacity and status.",
+    cargoSubtitleText: "Schedule a Cargo-Only crossing (no passenger seats accepted on this route).",
+    submitBtn: document.getElementById("addTripSubmitBtn"),
+    defaultSubmitText: "Save crossing",
+    cargoSubmitText: "Save cargo crossing",
+};
+
+if (addTripConfig.capacityInput) {
+    addTripConfig.capacityInput.addEventListener("input", function () {
+        addTripConfig.capacityInput.dataset.userEdited = "1";
+    });
+}
+
+if (addTripConfig.routeSelect && addTripConfig.statusSelect) {
+    addTripConfig.routeSelect.addEventListener("change", function () {
+        syncTripFormServiceMode(addTripConfig);
+    });
+    syncTripFormServiceMode(addTripConfig);
+}
+
+var editTripConfig = {
+    routeSelect: document.getElementById("edit_trip_route"),
+    statusSelect: document.getElementById("edit_trip_status"),
+    seatWraps: [document.getElementById("editSeatFieldsWrap")],
+    seatInputs: [
+        document.getElementById("edit_trip_capacity"),
+        document.getElementById("edit_trip_reserved"),
+    ],
+    capacityInput: document.getElementById("edit_trip_capacity"),
+    submitBtn: document.getElementById("editTripSubmitBtn"),
+    defaultSubmitText: "Update trip",
+    cargoSubmitText: "Update cargo trip",
+};
+
+var editTripRouteSelect = editTripConfig.routeSelect;
 if (editTripRouteSelect) {
     editTripRouteSelect.addEventListener("change", function () {
         var opt = editTripRouteSelect.options[editTripRouteSelect.selectedIndex];
@@ -53,7 +288,9 @@ if (editTripRouteSelect) {
         if (opt && opt.dataset.port && portEl) {
             portEl.value = opt.dataset.port;
         }
+        syncTripFormServiceMode(editTripConfig);
     });
+    syncTripFormServiceMode(editTripConfig);
 }
 
 document.querySelectorAll("[data-edit-op-trip]").forEach(function (btn) {
@@ -73,6 +310,10 @@ document.querySelectorAll("[data-edit-op-trip]").forEach(function (btn) {
                     fallbackOpt.value = routeVal;
                     fallbackOpt.textContent = routeVal;
                     fallbackOpt.dataset.port = btn.dataset.port || "";
+                    fallbackOpt.dataset.type =
+                        btn.dataset.status === "Cargo Only" || parseInt(btn.dataset.capacity || "0", 10) === 0
+                            ? "Cargo Only"
+                            : "Passenger & Cargo";
                     routeEl.appendChild(fallbackOpt);
                 }
             }
@@ -87,6 +328,7 @@ document.querySelectorAll("[data-edit-op-trip]").forEach(function (btn) {
         document.getElementById("edit_trip_capacity").value = btn.dataset.capacity || "40";
         document.getElementById("edit_trip_reserved").value = btn.dataset.reserved || "0";
         document.getElementById("edit_trip_status").value = btn.dataset.status || "Available";
+        syncTripFormServiceMode(editTripConfig);
         revealOperatorEditBox(box);
     });
 });

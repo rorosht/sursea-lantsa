@@ -26,7 +26,7 @@
     </div>
     <div class="stat-card">
         <p class="stat-label">Registered vessels</p>
-        <p class="stat-number">{{ count(\App\Http\Controllers\Controller::lantsaRecords()) }}</p>
+        <p class="stat-number">{{ $registeredVesselsCount }}</p>
         <p class="stat-note">Across all operators</p>
     </div>
 </div>

@@ -11,11 +11,19 @@
         <p class="subtitle">Manage operators, crossings, and island connections.</p>
     </div>
 
-    {{-- These two drop-downs are only for looks (same as the Figma) --}}
-    <div class="head-filters">
-        <select class="pill-select cream"><option>All routes</option><option>Surigao City → Dinagat</option><option>Surigao City → Cabungaan</option></select>
-        <select class="pill-select outline"><option>Today</option><option>This week</option></select>
-    </div>
+    <form method="GET" action="{{ route('admin.dashboard') }}" class="head-filters">
+        <select name="route" class="pill-select cream" aria-label="Filter dashboard by route" onchange="this.form.submit()">
+            <option value="all" @selected(($selectedRoute ?? 'all') === 'all')>All routes</option>
+            @foreach($availableRoutes ?? [] as $routeOption)
+                <option value="{{ $routeOption }}" @selected(($selectedRoute ?? 'all') === $routeOption)>{{ $routeOption }}</option>
+            @endforeach
+        </select>
+        <select name="period" class="pill-select outline" aria-label="Filter dashboard by period" onchange="this.form.submit()">
+            <option value="daily" @selected(($selectedPeriod ?? 'daily') === 'daily')>Today</option>
+            <option value="weekly" @selected(($selectedPeriod ?? 'daily') === 'weekly')>This week</option>
+            <option value="monthly" @selected(($selectedPeriod ?? 'daily') === 'monthly')>This month</option>
+        </select>
+    </form>
 </div>
 
 <div class="stat-grid cols-4">
@@ -74,14 +82,14 @@
     </section>
 
     <section class="box daily-box">
-        <h2>Daily report</h2>
-        <p class="subtitle">A snapshot of today’s crossings.</p>
+        <h2>{{ $periodLabel ?? 'Daily report' }}</h2>
+        <p class="subtitle">A snapshot of {{ ($selectedRoute ?? 'all') === 'all' ? 'all' : $selectedRoute }} crossings.</p>
         <dl class="daily-list">
             @foreach($report as $label => $value)
                 <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
             @endforeach
         </dl>
-        <a href="{{ route('admin.reports.export') }}" class="btn btn-blue btn-block">Export report @include('partials.icon', ['name' => 'download'])</a>
+        <a href="{{ route('admin.reports.export', ['period' => $selectedPeriod ?? 'daily']) }}" class="btn btn-blue btn-block">Export report @include('partials.icon', ['name' => 'download'])</a>
     </section>
 </div>
 @endsection

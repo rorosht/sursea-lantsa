@@ -88,14 +88,29 @@
                 </select>
             </div>
         </div>
+        @php
+            $reqOldType = old('_form') === 'op_request_route' ? old('type', 'Passenger & Cargo') : 'Passenger & Cargo';
+            $reqFareDisabled = $reqOldType === 'Cargo Only';
+            $reqCargoDisabled = $reqOldType === 'Passenger Only';
+        @endphp
         <div class="form-two">
             <div class="form-field">
                 <label for="req_fare">Proposed passenger fare</label>
-                <input type="text" id="req_fare" name="fare" value="{{ old('_form') === 'op_request_route' ? old('fare', '₱150') : '₱150' }}" required>
+                <input type="text" id="req_fare" name="fare" value="{{ $reqFareDisabled ? 'N/A' : (old('_form') === 'op_request_route' ? old('fare', '₱150') : '₱150') }}" @disabled($reqFareDisabled) @required(! $reqFareDisabled)>
             </div>
             <div class="form-field">
                 <label for="req_cargo_fee">Proposed cargo fee</label>
-                <input type="text" id="req_cargo_fee" name="cargo_fee" value="{{ old('_form') === 'op_request_route' ? old('cargo_fee', '₱25 / item') : '₱25 / item' }}" required>
+                <input type="text" id="req_cargo_fee" name="cargo_fee" value="{{ $reqCargoDisabled ? 'N/A' : (old('_form') === 'op_request_route' ? old('cargo_fee', '₱25 / item') : '₱25 / item') }}" @disabled($reqCargoDisabled) @required(! $reqCargoDisabled)>
+            </div>
+        </div>
+        <div class="form-two">
+            <div class="form-field">
+                <label for="req_seats">Passenger seat capacity</label>
+                <input type="number" id="req_seats" name="seats" min="0" max="200" data-default-value="{{ $user['seats'] ?? 40 }}" value="{{ $reqFareDisabled ? 0 : (old('_form') === 'op_request_route' ? old('seats', $user['seats'] ?? 40) : ($user['seats'] ?? 40)) }}" @disabled($reqFareDisabled) @required(! $reqFareDisabled)>
+            </div>
+            <div class="form-field">
+                <label for="req_cargo_capacity">Cargo capacity (items)</label>
+                <input type="number" id="req_cargo_capacity" name="cargo_capacity" min="0" max="500" data-default-value="50" value="{{ $reqCargoDisabled ? 0 : (old('_form') === 'op_request_route' ? old('cargo_capacity', 50) : 50) }}" @disabled($reqCargoDisabled) @required(! $reqCargoDisabled)>
             </div>
         </div>
         <div class="form-field">
@@ -143,14 +158,29 @@
                 </select>
             </div>
         </div>
+        @php
+            $editOldType = old('_form') === 'op_edit_route' ? old('type', 'Passenger & Cargo') : 'Passenger & Cargo';
+            $editFareDisabled = $editOldType === 'Cargo Only';
+            $editCargoDisabled = $editOldType === 'Passenger Only';
+        @endphp
         <div class="form-two">
             <div class="form-field">
                 <label for="edit_route_fare">Passenger fare</label>
-                <input type="text" id="edit_route_fare" name="fare" value="{{ old('_form') === 'op_edit_route' ? old('fare') : '' }}" required>
+                <input type="text" id="edit_route_fare" name="fare" value="{{ $editFareDisabled ? 'N/A' : (old('_form') === 'op_edit_route' ? old('fare') : '') }}" @disabled($editFareDisabled) @required(! $editFareDisabled)>
             </div>
             <div class="form-field">
                 <label for="edit_route_cargo_fee">Cargo fee</label>
-                <input type="text" id="edit_route_cargo_fee" name="cargo_fee" value="{{ old('_form') === 'op_edit_route' ? old('cargo_fee') : '' }}" required>
+                <input type="text" id="edit_route_cargo_fee" name="cargo_fee" value="{{ $editCargoDisabled ? 'N/A' : (old('_form') === 'op_edit_route' ? old('cargo_fee') : '') }}" @disabled($editCargoDisabled) @required(! $editCargoDisabled)>
+            </div>
+        </div>
+        <div class="form-two">
+            <div class="form-field">
+                <label for="edit_route_seats">Passenger seat capacity</label>
+                <input type="number" id="edit_route_seats" name="seats" min="0" max="200" data-default-value="{{ $user['seats'] ?? 40 }}" value="{{ $editFareDisabled ? 0 : (old('_form') === 'op_edit_route' ? old('seats', $user['seats'] ?? 40) : ($user['seats'] ?? 40)) }}" @disabled($editFareDisabled) @required(! $editFareDisabled)>
+            </div>
+            <div class="form-field">
+                <label for="edit_route_cargo_capacity">Cargo capacity (items)</label>
+                <input type="number" id="edit_route_cargo_capacity" name="cargo_capacity" min="0" max="500" data-default-value="50" value="{{ $editCargoDisabled ? 0 : (old('_form') === 'op_edit_route' ? old('cargo_capacity', 50) : 50) }}" @disabled($editCargoDisabled) @required(! $editCargoDisabled)>
             </div>
         </div>
         <div class="form-field">
@@ -195,6 +225,7 @@
                     <th>Service type</th>
                     <th>Passenger fare</th>
                     <th>Cargo fee</th>
+                    <th>Capacity</th>
                     <th>Status</th>
                     <th>Action</th>
                 </tr>
@@ -207,6 +238,15 @@
                         <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($route['type'] ?? 'Passenger & Cargo') }}">{{ $route['type'] ?? 'Passenger & Cargo' }}</span></td>
                         <td class="nowrap"><strong>{{ is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'] }}</strong></td>
                         <td class="nowrap">{{ is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'] }}</td>
+                        <td class="nowrap">
+                            @if(($route['type'] ?? '') === 'Cargo Only')
+                                <small class="muted">No pax · </small>{{ $route['cargo_capacity'] ?? 50 }} cargo
+                            @elseif(($route['type'] ?? '') === 'Passenger Only')
+                                {{ $route['seats'] ?? 40 }} seats<small class="muted"> · No cargo</small>
+                            @else
+                                {{ $route['seats'] ?? 40 }} seats · {{ $route['cargo_capacity'] ?? 50 }} cargo
+                            @endif
+                        </td>
                         <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($route['status']) }}">{{ $route['status'] }}</span></td>
                         <td class="nowrap">
                             <div class="action-group">
@@ -220,6 +260,8 @@
                                     data-port="{{ $route['port'] }}"
                                     data-fare="{{ is_numeric($route['fare']) ? '₱'.$route['fare'] : $route['fare'] }}"
                                     data-cargo-fee="{{ is_numeric($route['cargo_fee']) ? '₱'.$route['cargo_fee'].' / item' : $route['cargo_fee'] }}"
+                                    data-seats="{{ $route['seats'] ?? 40 }}"
+                                    data-cargo-capacity="{{ $route['cargo_capacity'] ?? 50 }}"
                                     data-type="{{ $route['type'] ?? 'Passenger & Cargo' }}"
                                     data-status="{{ $route['status'] }}"
                                 >Edit</button>
@@ -234,7 +276,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="muted">No approved routes yet. Request a route above for administrator review.</td>
+                        <td colspan="8" class="muted">No approved routes yet. Request a route above for administrator review.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -261,6 +303,7 @@
                     <th>Via port / pier</th>
                     <th>Service type</th>
                     <th>Proposed fare</th>
+                    <th>Capacity</th>
                     <th>Requested at</th>
                     <th>Status</th>
                 </tr>
@@ -273,12 +316,21 @@
                         <td>{{ $req['port'] }}</td>
                         <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($req['type'] ?? 'Passenger & Cargo') }}">{{ $req['type'] ?? 'Passenger & Cargo' }}</span></td>
                         <td class="nowrap">{{ is_numeric($req['fare']) ? '₱'.$req['fare'] : $req['fare'] }} · {{ is_numeric($req['cargo_fee']) ? '₱'.$req['cargo_fee'].' / item' : $req['cargo_fee'] }}</td>
+                        <td class="nowrap">
+                            @if(($req['type'] ?? '') === 'Cargo Only')
+                                {{ $req['cargo_capacity'] ?? 50 }} cargo items
+                            @elseif(($req['type'] ?? '') === 'Passenger Only')
+                                {{ $req['seats'] ?? 40 }} seats
+                            @else
+                                {{ $req['seats'] ?? 40 }} seats · {{ $req['cargo_capacity'] ?? 50 }} cargo
+                            @endif
+                        </td>
                         <td class="nowrap">{{ $req['submitted'] ?? $req['requested_at'] ?? 'Today' }}</td>
                         <td class="nowrap"><span class="badge {{ \App\Http\Controllers\Controller::badge($req['status']) }}">{{ $req['status'] }}</span></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="muted">No pending route requests. Approved routes are automatically moved to your approved routes table above.</td>
+                        <td colspan="8" class="muted">No pending route requests. Approved routes are automatically moved to your approved routes table above.</td>
                     </tr>
                 @endforelse
             </tbody>

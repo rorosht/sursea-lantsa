@@ -5,9 +5,9 @@
 
 @section('content')
 @php
-    $completedCount = count(array_filter($trips, fn ($t) => $t['status'] === 'Completed'));
+    $completedCount = count(array_filter($trips, fn ($t) => in_array($t['status'], ['Arrived', 'Completed'], true)));
     $activeCount = count(array_filter($trips, fn ($t) => in_array($t['status'], ['Boarding', 'On Going'])));
-    $scheduledCount = count(array_filter($trips, fn ($t) => ! in_array($t['status'], ['Completed', 'Cancelled', 'Boarding', 'On Going', 'Not Available'])));
+    $scheduledCount = count(array_filter($trips, fn ($t) => ! in_array($t['status'], ['Arrived', 'Completed', 'Cancelled', 'Boarding', 'On Going', 'Not Available'])));
     $activeLantsas = array_values(array_filter($lantsas, fn ($v) => ($v['status'] ?? '') !== 'Suspended'));
 @endphp
 
@@ -152,6 +152,7 @@
             <option value="Almost Full">Almost Full</option>
             <option value="Full">Full</option>
             <option value="Cargo Only">Cargo Only</option>
+            <option value="Arrived">Arrived</option>
             <option value="Completed">Completed</option>
             <option value="On Going">On Going</option>
             <option value="Boarding">Boarding</option>
@@ -209,7 +210,7 @@
                                 <form method="POST" action="{{ route('admin.trips.status', $trip['id']) }}" class="inline-action-form">
                                     @csrf
                                     <select name="status" class="input-select compact-select" aria-label="Change trip status" onchange="this.form.submit()">
-                                        @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Scheduled', 'Boarding', 'On Going', 'Completed', 'Cancelled', 'Not Available'] as $st)
+                                        @foreach(['Available', 'Almost Full', 'Full', 'Cargo Only', 'Scheduled', 'Boarding', 'On Going', 'Arrived', 'Completed', 'Cancelled', 'Not Available'] as $st)
                                             <option value="{{ $st }}" @selected($trip['status'] === $st)>{{ $st }}</option>
                                         @endforeach
                                     </select>

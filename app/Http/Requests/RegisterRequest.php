@@ -51,7 +51,10 @@ class RegisterRequest extends FormRequest
             'contact' => ['required', 'string', 'max:20', 'regex:/^(?:\+63|63|0)9\d{9}$/'],
             'business' => ['required_if:role,operator', 'nullable', 'string', 'max:100'],
             'lantsa' => ['required_if:role,operator', 'nullable', 'string', 'max:100'],
-            'documents' => ['nullable', 'array', 'max:5'],
+            'documents' => ['required_if:role,operator', 'nullable', 'array', 'max:5'],
+            'documents.business_permit' => ['required_if:role,operator', 'nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'documents.government_id' => ['required_if:role,operator', 'nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'documents.vessel_registration' => ['required_if:role,operator', 'nullable', 'file', 'mimes:pdf', 'max:5120'],
             'documents.*' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
         ];
     }
@@ -83,6 +86,10 @@ class RegisterRequest extends FormRequest
             'business.max' => 'Business name must not exceed 100 characters.',
             'lantsa.required_if' => 'Lantsa / vessel name is required when applying as an operator.',
             'lantsa.max' => 'Lantsa / vessel name must not exceed 100 characters.',
+            'documents.required_if' => 'All three required PDF documents (Business permit, Government-issued ID, and Vessel registration) must be uploaded when applying as an operator.',
+            'documents.business_permit.required_if' => 'Business permit (PDF) is required when applying as an operator.',
+            'documents.government_id.required_if' => 'Government-issued ID (PDF) is required when applying as an operator.',
+            'documents.vessel_registration.required_if' => 'Vessel registration (PDF) is required when applying as an operator.',
             'documents.max' => 'You may upload at most 5 requirement documents.',
             'documents.*.uploaded' => 'The :attribute failed to upload. Please make sure the PDF is under 5 MB.',
             'documents.*.file' => 'The :attribute must be a valid uploaded file.',

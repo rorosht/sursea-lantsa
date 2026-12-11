@@ -18,6 +18,7 @@ class RouteRequest extends Model
         'cargo_fee',
         'type',
         'seats',
+        'cargo_capacity',
         'notes',
         'status',
         'operator_status',

@@ -8,8 +8,8 @@
         <div class="footer-bottom">
             <span>© 2026 SURSEA. Developed for Surigao City Maritime Development. All Rights Reserved.</span>
             <div class="footer-links">
-                <a href="#">Privacy Policy</a>
-                <a href="#">Terms of Service</a>
+                <a href="{{ route('legal.privacy') }}">Privacy Policy</a>
+                <a href="{{ route('legal.terms') }}">Terms of Service</a>
             </div>
         </div>
     </div>

@@ -27,6 +27,7 @@ class Manifest extends Model
         'is_waitlist',
         'active_for_user',
         'status',
+        'archived_at',
     ];
 
     protected function casts(): array
@@ -34,6 +35,7 @@ class Manifest extends Model
         return [
             'is_waitlist' => 'boolean',
             'active_for_user' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 
