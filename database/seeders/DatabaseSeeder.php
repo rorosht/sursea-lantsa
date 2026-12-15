@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Hash;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database with only the default Administrator account.
+     * Seed the application's database with default Administrator settings and demo operator/passenger data.
      */
     public function run(): void
     {
@@ -41,6 +41,14 @@ class DatabaseSeeder extends Seeder
 
         foreach ($defaultSettings as $key => $value) {
             Setting::updateOrCreate(['key' => $key], ['value' => $value]);
+        }
+
+        if (! app()->runningUnitTests()) {
+            $this->call([
+                OperatorSeeder::class,
+                PassengerSeeder::class,
+                PassengerTransactionsSeeder::class,
+            ]);
         }
     }
 }

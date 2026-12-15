@@ -12,6 +12,7 @@ use App\Http\Controllers\Operator\OperatorCargoController;
 use App\Http\Controllers\Operator\OperatorDashboardController;
 use App\Http\Controllers\Operator\OperatorRouteController;
 use App\Http\Controllers\Operator\OperatorTripController;
+use App\Http\Controllers\Operator\OperatorController;
 use App\Http\Controllers\Passenger\PassengerAccountController;
 use App\Http\Controllers\Passenger\PassengerCargoController;
 use App\Http\Controllers\Passenger\PassengerSeatController;

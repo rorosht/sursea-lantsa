@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\PortalDataService;
 use App\Services\TripLifecycleService;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class PassengerTransactionsSeeder extends Seeder
 {
@@ -21,7 +20,7 @@ class PassengerTransactionsSeeder extends Seeder
      */
     public function run(): void
     {
-        $passengers = $this->seedPassengers();
+        $passengers = PassengerSeeder::seedAccounts();
         $lantsas = Lantsa::where('status', 'Active')->orderBy('id')->get();
 
         $vesselSlot = 0;
@@ -392,57 +391,6 @@ class PassengerTransactionsSeeder extends Seeder
         foreach ($touchedTrips as $trip) {
             $this->recalculateTripCounts($trip->fresh());
         }
-    }
-
-    /**
-     * @return array<int, User>
-     */
-    private function seedPassengers(): array
-    {
-        $definitions = [
-            ['username' => 'maria.santos', 'name' => 'Maria Santos', 'email' => 'maria.santos@example.com', 'contact' => '09171001001'],
-            ['username' => 'juan.delacruz', 'name' => 'Juan Dela Cruz', 'email' => 'juan.delacruz@example.com', 'contact' => '09171001002'],
-            ['username' => 'elena.reyes', 'name' => 'Elena Reyes', 'email' => 'elena.reyes@example.com', 'contact' => '09171001003'],
-            ['username' => 'carlo.mendoza', 'name' => 'Carlo Mendoza', 'email' => 'carlo.mendoza@example.com', 'contact' => '09171001004'],
-            ['username' => 'grace.villanueva', 'name' => 'Grace Villanueva', 'email' => 'grace.villanueva@example.com', 'contact' => '09171001005'],
-            ['username' => 'mark.bautista', 'name' => 'Mark Bautista', 'email' => 'mark.bautista@example.com', 'contact' => '09171001006'],
-            ['username' => 'angelica.ramos', 'name' => 'Angelica Ramos', 'email' => 'angelica.ramos@example.com', 'contact' => '09171001007'],
-            ['username' => 'paolo.navarro', 'name' => 'Paolo Navarro', 'email' => 'paolo.navarro@example.com', 'contact' => '09171001008'],
-            ['username' => 'sofia.garcia', 'name' => 'Sofia Garcia', 'email' => 'sofia.garcia@example.com', 'contact' => '09171001009'],
-            ['username' => 'miguel.torres', 'name' => 'Miguel Torres', 'email' => 'miguel.torres@example.com', 'contact' => '09171001010'],
-            ['username' => 'camille.flores', 'name' => 'Camille Flores', 'email' => 'camille.flores@example.com', 'contact' => '09171001011'],
-            ['username' => 'daniel.aquino', 'name' => 'Daniel Aquino', 'email' => 'daniel.aquino@example.com', 'contact' => '09171001012'],
-        ];
-
-        $users = [];
-        foreach ($definitions as $data) {
-            $existingByUsername = User::where('username', $data['username'])->first();
-            if ($existingByUsername) {
-                $users[] = $existingByUsername;
-                continue;
-            }
-
-            $existingByContact = User::where('contact', $data['contact'])->first();
-            if ($existingByContact) {
-                $users[] = $existingByContact;
-                continue;
-            }
-
-            $users[] = User::firstOrCreate(
-                ['username' => $data['username']],
-                [
-                    'name' => $data['name'],
-                    'email' => $data['email'],
-                    'password' => Hash::make('password'),
-                    'role' => User::ROLE_PASSENGER,
-                    'contact' => $data['contact'],
-                    'approved' => true,
-                    'application_status' => 'Approved',
-                ]
-            );
-        }
-
-        return $users;
     }
 
     /**
