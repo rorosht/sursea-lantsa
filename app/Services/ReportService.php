@@ -309,6 +309,7 @@ class ReportService
                     'operator' => $row['operator'] ?? 'Operator',
                     'route' => $row['route'],
                     'departure' => $row['departure'],
+                    'arrival' => $row['arrival'] ?? '',
                 ]);
             }
             foreach ($row['cargo_records'] ?? [] as $cargoRec) {
@@ -319,6 +320,7 @@ class ReportService
                     'operator' => $row['operator'] ?? 'Operator',
                     'route' => $row['route'],
                     'departure' => $row['departure'],
+                    'arrival' => $row['arrival'] ?? '',
                 ]);
             }
         }

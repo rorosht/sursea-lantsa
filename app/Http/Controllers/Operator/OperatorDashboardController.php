@@ -71,12 +71,14 @@ class OperatorDashboardController extends OperatorBaseController
                 $manifestsQuery->where('trip_code', $tripFilter);
             }
 
+            $arrivalMap = \App\Services\PortalDataService::tripArrivalMap();
             $manifests = $manifestsQuery
                 ? $manifestsQuery->latest()->get()->map(fn ($m) => [
                     'ref' => $m->ref,
                     'trip_code' => $m->trip_code,
                     'date' => $m->date ?: ($m->created_at ? $m->created_at->format('M d, Y') : date('M d, Y')),
                     'departure' => $m->departure,
+                    'arrival' => \App\Services\PortalDataService::resolveArrivalTime($m->trip_code, $m->departure, $arrivalMap),
                     'lantsa' => $m->lantsa,
                     'business' => $businessName,
                     'name' => $m->name,
@@ -103,6 +105,7 @@ class OperatorDashboardController extends OperatorBaseController
                     'trip_code' => $c->trip_code,
                     'date' => $c->created_at ? $c->created_at->format('M d, Y') : date('M d, Y'),
                     'departure' => $c->departure,
+                    'arrival' => \App\Services\PortalDataService::resolveArrivalTime($c->trip_code, $c->departure, $arrivalMap),
                     'lantsa' => $c->lantsa,
                     'business' => $businessName,
                     'sender' => $c->sender,

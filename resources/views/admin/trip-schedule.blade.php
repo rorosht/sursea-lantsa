@@ -167,7 +167,7 @@
         <table class="data" id="filterTable">
             <thead>
                 <tr>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Route</th>
                     <th>Vessel &amp; Business</th>
                     <th>Seat capacity</th>
@@ -180,7 +180,7 @@
                 @forelse($trips as $trip)
                     <tr>
                         <td class="nowrap">
-                            <strong>{{ $trip['departure'] }}</strong>
+                            <strong>Dep: {{ $trip['departure'] }}</strong>
                             <br>
                             <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }} · {{ $trip['date'] }}</small>
                         </td>

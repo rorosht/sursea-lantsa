@@ -146,6 +146,8 @@ abstract class PassengerBaseController extends Controller
             'seat_number' => $formData['seat_number'] ?? null,
             'cargo_qty' => $totalCargoQuantity,
             'route' => $trip['short'].', '.$trip['date'].', '.$trip['departure'],
+            'departure' => $trip['departure'] ?? '',
+            'arrival' => $trip['arrival'] ?? '',
             'lantsa' => $trip['lantsa'],
             'contact' => $formData['contact'],
             'total' => ($passengerCount * self::PASSENGER_FARE) + ($totalCargoQuantity * $unitCargoFee),

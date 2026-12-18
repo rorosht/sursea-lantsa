@@ -3,6 +3,7 @@
         <thead>
             <tr>
                 <th>DEPARTURE TIME</th>
+                <th>ARRIVAL TIME</th>
                 <th>ROUTE (FROM – TO)</th>
                 <th>VESSEL NAME</th>
                 <th>SEATS AVAILABLE</th>
@@ -12,7 +13,8 @@
         <tbody>
             @forelse($board as $row)
                 <tr>
-                    <td><strong>{{ $row[0] }}</strong></td>
+                    <td class="nowrap"><strong>{{ $row[0] }}</strong></td>
+                    <td class="nowrap"><strong>{{ !empty($row[6]) ? $row[6] : '—' }}</strong></td>
                     <td>
                         <strong>{{ $row[5] ?? 'Surigao City' }}</strong>
                         <span class="arrow">→</span>
@@ -30,7 +32,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="empty">No scheduled lantsa departures yet.</td>
+                    <td colspan="6" class="empty">No scheduled lantsa departures yet.</td>
                 </tr>
             @endforelse
         </tbody>

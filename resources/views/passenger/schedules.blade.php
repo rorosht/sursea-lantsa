@@ -28,9 +28,9 @@
                     <span class="badge {{ \App\Http\Controllers\Controller::badge($resBadgeText) }}">{{ $resBadgeText }}</span>
                 </div>
                 <h3>{{ $reservation['trip']['from'] }} → {{ $reservation['trip']['to'] }}</h3>
-                <p class="banner-label">Departure Time</p>
+                <p class="banner-label">Departure &amp; Arrival Time</p>
                 <div class="banner-bottom">
-                    <strong>@include('partials.icon', ['name' => 'clock']) {{ $reservation['trip']['departure'] }}</strong>
+                    <strong>@include('partials.icon', ['name' => 'clock']) Dep: {{ $reservation['trip']['departure'] }}@if(!empty($reservation['trip']['arrival'])) · Arr: {{ $reservation['trip']['arrival'] }}@endif</strong>
                     <div class="action-group">
                         <button type="button" class="btn banner-btn" data-open-modal="ticketModal">View Ticket</button>
                         @if($resStatus !== 'Checked in')
@@ -51,7 +51,7 @@
                 <h3>{{ $cargoReservation['from'] }} → {{ $cargoReservation['to'] }}</h3>
                 <p class="banner-label">{{ $cargoReservation['lantsa'] }} · {{ $cargoReservation['qty'] }} item(s)</p>
                 <div class="banner-bottom">
-                    <strong>@include('partials.icon', ['name' => 'clock']) {{ $cargoReservation['departure'] }}</strong>
+                    <strong>@include('partials.icon', ['name' => 'clock']) Dep: {{ $cargoReservation['departure'] }}@if(!empty($cargoReservation['arrival'])) · Arr: {{ $cargoReservation['arrival'] }}@endif</strong>
                     <div class="action-group">
                         <button type="button" class="btn banner-btn" data-open-modal="ticketModal">View Ticket</button>
                         @if($cargoReservation['status'] === 'Pending')
@@ -144,8 +144,11 @@
                     <div class="trip-meta-item">
                         <span class="meta-icon">@include('partials.icon', ['name' => 'clock'])</span>
                         <div>
-                            <span class="small-label">Departure Time</span>
-                            <strong class="time">{{ $trip['departure'] }}</strong>
+                            <span class="small-label">Departure &amp; Arrival</span>
+                            <strong class="time">Dep: {{ $trip['departure'] }}</strong>
+                            @if(!empty($trip['arrival']))
+                                <small class="muted" style="display:block;font-size:0.76rem;">Arr: {{ $trip['arrival'] }}</small>
+                            @endif
                         </div>
                     </div>
                     <div class="trip-meta-item">

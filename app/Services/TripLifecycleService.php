@@ -643,6 +643,7 @@ class TripLifecycleService
                 $trip['seats_left'] ?? '',
                 $status,
                 $origin,
+                $trip['arrival'] ?? '',
             ];
         }
 

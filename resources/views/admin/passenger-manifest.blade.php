@@ -195,7 +195,7 @@
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
-                    <th>Route &amp; Departure</th>
+                    <th>Route &amp; Schedule</th>
                     <th>Vessel &amp; Business</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Cargo</th>
@@ -219,7 +219,7 @@
                         <td class="manifest-route-cell">
                             <strong>{{ $row['route'] }}</strong>
                             <br>
-                            <small class="muted">{{ $row['departure'] }} · {{ $row['date'] }}</small>
+                            <small class="muted">Dep: {{ $row['departure'] }}@if(!empty($row['arrival'])) · Arr: {{ $row['arrival'] }}@endif · {{ $row['date'] }}</small>
                         </td>
                         <td class="manifest-party-cell">
                             <strong>{{ $row['lantsa'] }}</strong>
@@ -262,7 +262,7 @@
                                     data-passengers="{{ $row['passengers'] }}"
                                     data-seat="{{ $row['seat_number'] ?? '' }}"
                                     data-cargo="{{ $row['cargo_qty'] }}"
-                                    data-route="{{ $row['route'] }}, {{ $row['date'] }}, {{ $row['departure'] }}"
+                                    data-route="{{ $row['route'] }}, {{ $row['date'] }}, Dep: {{ $row['departure'] }}@if(!empty($row['arrival'])), Arr: {{ $row['arrival'] }}@endif"
                                     data-lantsa="{{ $row['lantsa'] }}"
                                     data-contact="{{ $row['contact'] }}"
                                     data-total="{{ $row['total'] }}"

@@ -33,6 +33,11 @@
                 <dt>Lantsa name:</dt>
                 <dd>{{ $ticket['lantsa'] }}</dd>
 
+                @if(!empty($ticket['departure']) || !empty($ticket['arrival']))
+                    <dt>Departure &amp; Arrival:</dt>
+                    <dd>Dep: {{ $ticket['departure'] ?? '—' }}@if(!empty($ticket['arrival'])) · Arr: {{ $ticket['arrival'] }}@endif</dd>
+                @endif
+
                 <dt>Status:</dt>
                 <dd><span class="badge {{ \App\Http\Controllers\Controller::badge($ticket['status'] ?? 'Pending') }}">{{ $ticket['status'] ?? 'Pending' }}</span></dd>
             </dl>
@@ -67,7 +72,7 @@
                 <dd>{{ $ticket['cargo_qty'] }}</dd>
 
                 <dt>Route and departure date/time:</dt>
-                <dd class="small">{{ $ticket['route'] }}</dd>
+                <dd class="small">{{ $ticket['route'] }}@if(!empty($ticket['arrival']) || !empty($ticket['trip']['arrival'])) (Arr: {{ $ticket['arrival'] ?? $ticket['trip']['arrival'] }})@endif</dd>
 
                 <dt>Lantsa name:</dt>
                 <dd>{{ $ticket['lantsa'] }}</dd>

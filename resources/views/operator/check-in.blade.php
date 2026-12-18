@@ -93,7 +93,7 @@
                     <th>Reference</th>
                     <th>Passenger</th>
                     <th>Vessel / Business</th>
-                    <th>Route &amp; Departure</th>
+                    <th>Route &amp; Schedule</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Seat #</th>
@@ -121,8 +121,8 @@
                         </td>
                         <td class="manifest-route-cell">
                             <strong>{{ $row['route'] }}</strong>
-                            @if(!empty($row['departure']) || !empty($row['date']))
-                                <br><small class="muted">{{ $row['departure'] ?? '—' }}@if(!empty($row['date'])) · {{ $row['date'] }}@endif</small>
+                            @if(!empty($row['departure']) || !empty($row['arrival']) || !empty($row['date']))
+                                <br><small class="muted">Dep: {{ $row['departure'] ?? '—' }}@if(!empty($row['arrival'])) · Arr: {{ $row['arrival'] }}@endif @if(!empty($row['date'])) · {{ $row['date'] }}@endif</small>
                             @endif
                         </td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
@@ -160,7 +160,7 @@
                                     data-passengers="{{ $row['passengers'] }}"
                                     data-seat="{{ $row['seat_number'] ?? '' }}"
                                     data-cargo="{{ $row['cargo_qty'] }}"
-                                    data-route="{{ $row['route'] }}, {{ $row['date'] }}, {{ $row['departure'] }}"
+                                    data-route="{{ $row['route'] }}, {{ $row['date'] }}, Dep: {{ $row['departure'] }}@if(!empty($row['arrival'])), Arr: {{ $row['arrival'] }}@endif"
                                     data-lantsa="{{ $row['lantsa'] }}"
                                     data-contact="{{ $row['contact'] }}"
                                     data-total="{{ $row['total'] }}"

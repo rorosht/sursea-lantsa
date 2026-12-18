@@ -164,7 +164,7 @@
                     <th>Items</th>
                     <th class="cargo-num-cell">Qty</th>
                     <th>Vessel &amp; Business</th>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Status</th>
                     <th>Action</th>
                 </tr>
@@ -193,7 +193,10 @@
                             @endif
                         </td>
                         <td class="cargo-party-cell">
-                            <strong>{{ $cargo['departure'] ?: 'Scheduled' }}</strong>
+                            <strong>Dep: {{ $cargo['departure'] ?: 'Scheduled' }}</strong>
+                            @if(!empty($cargo['arrival']))
+                                <small class="muted">Arr: {{ $cargo['arrival'] }}</small>
+                            @endif
                             @if(!empty($cargo['date']))
                                 <small class="muted">{{ $cargo['date'] }}</small>
                             @endif

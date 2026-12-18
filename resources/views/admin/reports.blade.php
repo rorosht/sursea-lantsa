@@ -129,7 +129,7 @@
             <thead>
                 <tr>
                     <th>Trip ID</th>
-                    <th>Date &amp; Departure</th>
+                    <th>Date &amp; Schedule</th>
                     <th>Vessel &amp; Business</th>
                     <th>Route</th>
                     <th>Passengers</th>
@@ -145,7 +145,10 @@
                     <tr>
                         <td class="nowrap"><strong>{{ $row['code'] }}</strong></td>
                         <td class="nowrap">
-                            <strong>{{ $row['departure'] }}</strong>
+                            <strong>Dep: {{ $row['departure'] }}</strong>
+                            @if(!empty($row['arrival']) && $row['arrival'] !== '—')
+                                <br><small class="muted">Arr: {{ $row['arrival'] }}</small>
+                            @endif
                             @if(!empty($row['date']))
                                 <br><small class="muted">{{ $row['date'] }}</small>
                             @endif
@@ -259,7 +262,7 @@
             <thead>
                 <tr>
                     <th>Trip ID</th>
-                    <th>Date &amp; Departure</th>
+                    <th>Date &amp; Schedule</th>
                     <th>Vessel &amp; Business</th>
                     <th>Ref / Tracking</th>
                     <th>Type</th>
@@ -275,8 +278,8 @@
                         <td class="nowrap"><strong>{{ $pm['trip_code'] ?? '—' }}</strong></td>
                         <td class="nowrap">
                             <strong>{{ $pm['date'] ?? $reportData['range_label'] }}</strong>
-                            @if(!empty($pm['departure']))
-                                <br><small class="muted">{{ $pm['departure'] }}</small>
+                            @if(!empty($pm['departure']) || !empty($pm['arrival']))
+                                <br><small class="muted">Dep: {{ $pm['departure'] ?? '—' }}@if(!empty($pm['arrival']) && $pm['arrival'] !== '—') · Arr: {{ $pm['arrival'] }}@endif</small>
                             @endif
                         </td>
                         <td class="nowrap">
@@ -298,8 +301,8 @@
                         <td class="nowrap"><strong>{{ $cm['trip_code'] ?? '—' }}</strong></td>
                         <td class="nowrap">
                             <strong>{{ $cm['date'] ?? $reportData['range_label'] }}</strong>
-                            @if(!empty($cm['departure']))
-                                <br><small class="muted">{{ $cm['departure'] }}</small>
+                            @if(!empty($cm['departure']) || !empty($cm['arrival']))
+                                <br><small class="muted">Dep: {{ $cm['departure'] ?? '—' }}@if(!empty($cm['arrival']) && $cm['arrival'] !== '—') · Arr: {{ $cm['arrival'] }}@endif</small>
                             @endif
                         </td>
                         <td class="nowrap">

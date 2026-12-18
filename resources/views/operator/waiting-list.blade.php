@@ -85,7 +85,7 @@
                     <th>Passenger</th>
                     <th>Vessel / Business</th>
                     <th>Route</th>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Seat #</th>
@@ -114,7 +114,7 @@
                         <td class="nowrap">
                             <strong>Port date: {{ $row['date'] ?? 'Today' }}</strong>
                             <br>
-                            <small class="muted">{{ $row['departure'] ?? '—' }}</small>
+                            <small class="muted">Dep: {{ $row['departure'] ?? '—' }}@if(!empty($row['arrival'])) · Arr: {{ $row['arrival'] }}@endif</small>
                         </td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
                         <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>

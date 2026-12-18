@@ -54,7 +54,7 @@
                     <th>Vessel / Business</th>
                     <th>Route</th>
                     <th>Port / Pier</th>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Seats left</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -72,7 +72,10 @@
                         <td><strong>{{ $trip[0] }}</strong></td>
                         <td class="muted">{{ $trip[1] }}</td>
                         <td class="nowrap">
-                            <strong>{{ $trip[2] }}</strong>
+                            <strong>Dep: {{ $trip[2] }}</strong>
+                            @if(!empty($trip[9]))
+                                <br><small class="muted">Arr: {{ $trip[9] }}</small>
+                            @endif
                             @if(!empty($trip[8]))
                                 <br><small class="muted">{{ $trip[8] }}</small>
                             @endif

@@ -274,7 +274,7 @@
                 <tr>
                     <th>Tracking ID</th>
                     <th>Vessel / Business</th>
-                    <th>Route &amp; Departure</th>
+                    <th>Route &amp; Schedule</th>
                     <th>Sender</th>
                     <th>Receiver</th>
                     <th>Items</th>
@@ -294,7 +294,7 @@
                         </td>
                         <td class="cargo-party-cell">
                             <strong>{{ $cargo['route'] ?: '—' }}</strong>
-                            <small class="muted">{{ $cargo['departure'] ?: 'Scheduled' }}@if(!empty($cargo['date'])) · {{ $cargo['date'] }}@endif</small>
+                            <small class="muted">Dep: {{ $cargo['departure'] ?: 'Scheduled' }}@if(!empty($cargo['arrival'])) · Arr: {{ $cargo['arrival'] }}@endif @if(!empty($cargo['date'])) · {{ $cargo['date'] }}@endif</small>
                         </td>
                         <td class="cargo-party-cell">
                             <strong>{{ $cargo['sender'] }}</strong>

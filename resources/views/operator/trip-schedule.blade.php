@@ -269,7 +269,7 @@
             <thead>
                 <tr>
                     <th>Vessel / Business</th>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Route</th>
                     <th>Seats reserved</th>
                     <th>Seats left</th>
@@ -287,7 +287,7 @@
                             @endif
                         </td>
                         <td class="nowrap">
-                            <strong>{{ $trip['departure'] }}</strong>
+                            <strong>Dep: {{ $trip['departure'] }}</strong>
                             <br>
                             <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }}@if(!empty($trip['date'])) · {{ $trip['date'] }}@endif</small>
                         </td>

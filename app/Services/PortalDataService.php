@@ -154,6 +154,7 @@ class PortalDataService
             'route' => $origin.'-'.$destination.', '.$manifest->date.', '.$manifest->departure,
             'date' => $manifest->date,
             'departure' => $manifest->departure,
+            'arrival' => $matchedTrip['arrival'] ?? TripLifecycleService::estimateArrivalTime((string) $manifest->departure),
             'lantsa' => $manifest->lantsa,
             'contact' => $manifest->contact,
             'total' => (string) $manifest->total,
@@ -217,6 +218,7 @@ class PortalDataService
             'from' => $origin,
             'to' => $destination,
             'departure' => $cargo->departure,
+            'arrival' => ($tripModel && $tripModel->arrival) ? $tripModel->arrival : ($cargo->departure ? TripLifecycleService::estimateArrivalTime((string) $cargo->departure) : ''),
             'lantsa' => $cargo->lantsa,
             'fee' => $cargo->fee,
             'status' => $cargo->status,
@@ -429,7 +431,7 @@ class PortalDataService
         return $vesselName === ''
             ? []
             : array_map(
-                fn ($trip) => [$trip['route'], 'Via '.$trip['port'], $trip['departure'], $trip['seats_left'], $trip['op_status'], $trip['id'], $trip['lantsa'] ?? $vesselName, $trip['operator'] ?? (session('user.business') ?? ''), $trip['date'] ?? ''],
+                fn ($trip) => [$trip['route'], 'Via '.$trip['port'], $trip['departure'], $trip['seats_left'], $trip['op_status'], $trip['id'], $trip['lantsa'] ?? $vesselName, $trip['operator'] ?? (session('user.business') ?? ''), $trip['date'] ?? '', $trip['arrival'] ?? ''],
                 TripLifecycleService::tripScheduleRecords($vesselName)
             );
     }
@@ -871,6 +873,31 @@ class PortalDataService
         return $map;
     }
 
+    public static function tripArrivalMap(): array
+    {
+        $map = [];
+        foreach (Trip::all(['code', 'arrival']) as $trip) {
+            if ($trip->code && trim((string) $trip->arrival) !== '') {
+                $map[$trip->code] = trim((string) $trip->arrival);
+            }
+        }
+
+        return $map;
+    }
+
+    public static function resolveArrivalTime(?string $tripCode, ?string $departure, array $arrivalMap = []): string
+    {
+        if ($tripCode && isset($arrivalMap[$tripCode]) && $arrivalMap[$tripCode] !== '') {
+            return $arrivalMap[$tripCode];
+        }
+        $cleanDep = trim((string) $departure);
+        if ($cleanDep !== '' && $cleanDep !== '—') {
+            return TripLifecycleService::estimateArrivalTime($cleanDep);
+        }
+
+        return '';
+    }
+
     /**
      * Format manifests with per-trip queue positions for Manifest and Waiting List views.
      *
@@ -882,6 +909,7 @@ class PortalDataService
         $positionCounters = [];
         $records = [];
         $businessMap = self::vesselBusinessMap();
+        $arrivalMap = self::tripArrivalMap();
 
         foreach ($manifests as $manifest) {
             $cargoDesc = $manifest->cargo_desc ?: ($manifest->cargo_qty > 0 ? $manifest->cargo_qty.' item(s)' : 'None');
@@ -901,6 +929,7 @@ class PortalDataService
                 'contact' => $manifest->contact,
                 'route' => TripLifecycleService::normalizeRouteLabel($manifest->route),
                 'departure' => $manifest->departure,
+                'arrival' => self::resolveArrivalTime($manifest->trip_code, $manifest->departure, $arrivalMap),
                 'date' => $manifest->date,
                 'lantsa' => $manifest->lantsa,
                 'business' => $businessMap[$vesselKey] ?? '',
@@ -933,6 +962,7 @@ class PortalDataService
         }
 
         $businessMap = self::vesselBusinessMap();
+        $arrivalMap = self::tripArrivalMap();
         $records = [];
         foreach ($query->get() as $cargo) {
             $vesselKey = strtolower(trim((string) $cargo->lantsa));
@@ -947,6 +977,7 @@ class PortalDataService
                 'qty' => $cargo->qty,
                 'route' => TripLifecycleService::normalizeRouteLabel($cargo->route),
                 'departure' => $cargo->departure,
+                'arrival' => self::resolveArrivalTime($cargo->trip_code, $cargo->departure, $arrivalMap),
                 'date' => $cargo->created_at ? $cargo->created_at->format('M d, Y') : date('M d, Y'),
                 'lantsa' => $cargo->lantsa,
                 'business' => $businessMap[$vesselKey] ?? '',

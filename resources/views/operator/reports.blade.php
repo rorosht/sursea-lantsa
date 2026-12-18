@@ -104,7 +104,7 @@
                     <th>Trip ID</th>
                     <th>Date</th>
                     <th>Vessel / Business</th>
-                    <th>Departure Schedule</th>
+                    <th>Departure &amp; Arrival</th>
                     <th>Route</th>
                     <th>Passengers</th>
                     <th>Passenger revenue</th>
@@ -126,7 +126,7 @@
                             @endif
                         </td>
                         <td class="nowrap">
-                            <strong>{{ $t['departure'] }}</strong>
+                            <strong>Dep: {{ $t['departure'] }}</strong>
                             @if(!empty($t['arrival']) && $t['arrival'] !== '—')
                                 <br><small class="muted">Arr: {{ $t['arrival'] }}</small>
                             @endif
@@ -192,7 +192,7 @@
             <thead>
                 <tr>
                     <th>Ref ID</th>
-                    <th>Date &amp; Departure</th>
+                    <th>Date &amp; Schedule</th>
                     <th>Type</th>
                     <th>Vessel / Business</th>
                     <th>Customer / Sender</th>
@@ -213,8 +213,8 @@
                         </td>
                         <td class="nowrap">
                             <strong>{{ $m['date'] ?? $breakdown['range_label'] }}</strong>
-                            @if(!empty($m['departure']))
-                                <br><small class="muted">{{ $m['departure'] }}</small>
+                            @if(!empty($m['departure']) || !empty($m['arrival']))
+                                <br><small class="muted">Dep: {{ $m['departure'] ?? '—' }}@if(!empty($m['arrival'])) · Arr: {{ $m['arrival'] }}@endif</small>
                             @endif
                         </td>
                         <td class="nowrap"><span class="badge blue">Passenger Seat</span></td>
@@ -247,8 +247,8 @@
                         </td>
                         <td class="nowrap">
                             <strong>{{ $c['date'] ?? $breakdown['range_label'] }}</strong>
-                            @if(!empty($c['departure']))
-                                <br><small class="muted">{{ $c['departure'] }}</small>
+                            @if(!empty($c['departure']) || !empty($c['arrival']))
+                                <br><small class="muted">Dep: {{ $c['departure'] ?? '—' }}@if(!empty($c['arrival'])) · Arr: {{ $c['arrival'] }}@endif</small>
                             @endif
                         </td>
                         <td class="nowrap"><span class="badge amber">Cargo Freight</span></td>

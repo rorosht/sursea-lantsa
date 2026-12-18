@@ -15,7 +15,15 @@
         </div>
     </div>
 
-    @if(!empty($arrival))
+    <div class="trip-bar-item">
+        <span class="circle">@include('partials.icon', ['name' => 'calendar'])</span>
+        <div>
+            <small>Departure Time</small>
+            <strong>{{ $trip['date_long'] }} · {{ $trip['departure'] }}</strong>
+        </div>
+    </div>
+
+    @if(!empty($trip['arrival']))
         <div class="trip-bar-item">
             <span class="circle">@include('partials.icon', ['name' => 'clock'])</span>
             <div>
@@ -24,12 +32,4 @@
             </div>
         </div>
     @endif
-
-    <div class="trip-bar-item">
-        <span class="circle">@include('partials.icon', ['name' => 'calendar'])</span>
-        <div>
-            <small>Departure</small>
-            <strong>{{ $trip['date_long'] }} · {{ $trip['departure'] }}</strong>
-        </div>
-    </div>
 </div>
