@@ -8,11 +8,23 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Cargo</h1>
-        <p class="subtitle">Record, price, and monitor cargo assigned to {{ session('user.lantsa', 'your vessel') }} across each crossing.</p>
+        <p class="subtitle">Record, price, and monitor cargo assigned to {{ session('user.lantsa', 'your vessel') }}@if(session('user.business')) ({{ session('user.business') }})@endif across each crossing.</p>
     </div>
-    <button type="button" class="btn btn-blue" data-toggle-box="opAddCargoBox">
-        @include('partials.icon', ['name' => 'plus']) Record cargo
-    </button>
+    <div class="head-filters">
+        <div class="lantsa-select">
+            @include('partials.icon', ['name' => 'ship'])
+            <div>
+                <small>VESSEL &amp; BUSINESS</small>
+                <strong>{{ session('user.lantsa', 'Assigned Vessel') }}</strong>
+                @if(session('user.business'))
+                    <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+                @endif
+            </div>
+        </div>
+        <button type="button" class="btn btn-blue" data-toggle-box="opAddCargoBox">
+            @include('partials.icon', ['name' => 'plus']) Record cargo
+        </button>
+    </div>
 </div>
 
 @php
@@ -261,6 +273,8 @@
             <thead>
                 <tr>
                     <th>Tracking ID</th>
+                    <th>Vessel / Business</th>
+                    <th>Route &amp; Departure</th>
                     <th>Sender</th>
                     <th>Receiver</th>
                     <th>Items</th>
@@ -274,6 +288,14 @@
                 @forelse($cargos as $cargo)
                     <tr>
                         <td class="cargo-ref-cell"><strong>{{ $cargo['ref'] }}</strong></td>
+                        <td class="cargo-party-cell">
+                            <strong>{{ $cargo['lantsa'] ?: session('user.lantsa', '—') }}</strong>
+                            <small class="muted">{{ $cargo['business'] ?: session('user.business', '') }}</small>
+                        </td>
+                        <td class="cargo-party-cell">
+                            <strong>{{ $cargo['route'] ?: '—' }}</strong>
+                            <small class="muted">{{ $cargo['departure'] ?: 'Scheduled' }}@if(!empty($cargo['date'])) · {{ $cargo['date'] }}@endif</small>
+                        </td>
                         <td class="cargo-party-cell">
                             <strong>{{ $cargo['sender'] }}</strong>
                             <small class="muted">{{ $cargo['sender_contact'] }}</small>
@@ -361,7 +383,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No cargo entries recorded yet.</td>
+                        <td colspan="10" class="muted">No cargo entries recorded yet.</td>
                     </tr>
                 @endforelse
             </tbody>

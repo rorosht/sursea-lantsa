@@ -287,3 +287,131 @@ if (travelTimeInput && travelTimeChoiceBtns.length > 0) {
     travelTimeInput.addEventListener("change", syncTravelTimeChoiceActive);
     syncTravelTimeChoiceActive();
 }
+
+// 10. Passenger Seat Reservation: Clickable Seat Picker
+var seatPickerRoot = document.querySelector("[data-seat-picker]");
+if (seatPickerRoot) {
+    var seatReserveForm = document.getElementById("seatReserveForm");
+    var seatPaxInput = document.getElementById("passengers");
+    var selectedSeatsInput = document.getElementById("selectedSeatsInput");
+    var seatCountBadge = document.getElementById("seatSelectionCount");
+    var seatSelectedList = document.getElementById("seatSelectedList");
+    var seatPickerError = document.getElementById("seatPickerError");
+    var seatButtons = Array.prototype.slice.call(
+        seatPickerRoot.querySelectorAll(".seat-btn[data-seat-code]")
+    );
+    var selectedSeats = [];
+
+    function getRequiredSeats() {
+        var val = seatPaxInput ? parseInt(seatPaxInput.value, 10) : 1;
+        return isNaN(val) || val < 1 ? 1 : val;
+    }
+
+    function syncSeatPickerUi() {
+        var required = getRequiredSeats();
+        while (selectedSeats.length > required) {
+            selectedSeats.pop();
+        }
+
+        seatButtons.forEach(function (btn) {
+            var code = btn.dataset.seatCode;
+            var isSelected = selectedSeats.indexOf(code) !== -1;
+            btn.classList.toggle("is-selected", isSelected);
+            btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+        });
+
+        if (selectedSeatsInput) {
+            selectedSeatsInput.value = selectedSeats.join(", ");
+        }
+        if (seatCountBadge) {
+            seatCountBadge.textContent =
+                "Selected: " + selectedSeats.length + " / " + required;
+            seatCountBadge.classList.toggle(
+                "is-complete",
+                selectedSeats.length === required
+            );
+        }
+        if (seatSelectedList) {
+            seatSelectedList.textContent =
+                selectedSeats.length > 0
+                    ? "Seats: " + selectedSeats.join(", ")
+                    : "None selected";
+        }
+        if (seatPickerError && selectedSeats.length === required) {
+            seatPickerError.textContent = "";
+        }
+    }
+
+    // Restore old() selections after a server validation bounce
+    if (selectedSeatsInput && selectedSeatsInput.value.trim() !== "") {
+        selectedSeatsInput.value
+            .split(",")
+            .map(function (s) {
+                return s.trim().toUpperCase();
+            })
+            .filter(Boolean)
+            .forEach(function (code) {
+                var btn = seatButtons.find(function (b) {
+                    return b.dataset.seatCode === code && !b.disabled;
+                });
+                if (btn && selectedSeats.indexOf(code) === -1) {
+                    selectedSeats.push(code);
+                }
+            });
+    }
+
+    seatButtons.forEach(function (btn) {
+        if (btn.disabled) return;
+        btn.addEventListener("click", function () {
+            var code = btn.dataset.seatCode;
+            var idx = selectedSeats.indexOf(code);
+            var required = getRequiredSeats();
+
+            if (idx !== -1) {
+                selectedSeats.splice(idx, 1);
+                if (seatPickerError) seatPickerError.textContent = "";
+            } else if (selectedSeats.length < required) {
+                selectedSeats.push(code);
+                if (seatPickerError) seatPickerError.textContent = "";
+            } else if (required === 1) {
+                selectedSeats = [code];
+                if (seatPickerError) seatPickerError.textContent = "";
+            } else if (seatPickerError) {
+                seatPickerError.textContent =
+                    "You already selected " +
+                    required +
+                    " seats. Click a selected seat to change it, or increase Number of Passengers.";
+            }
+
+            syncSeatPickerUi();
+        });
+    });
+
+    if (seatPaxInput) {
+        seatPaxInput.addEventListener("input", syncSeatPickerUi);
+        seatPaxInput.addEventListener("change", syncSeatPickerUi);
+    }
+
+    if (seatReserveForm) {
+        seatReserveForm.addEventListener("submit", function (event) {
+            var required = getRequiredSeats();
+            if (selectedSeats.length !== required) {
+                event.preventDefault();
+                if (seatPickerError) {
+                    seatPickerError.textContent =
+                        "Please select " +
+                        required +
+                        " preferred " +
+                        (required === 1 ? "seat" : "seats") +
+                        " before reserving.";
+                }
+                seatPickerRoot.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                });
+            }
+        });
+    }
+
+    syncSeatPickerUi();
+}

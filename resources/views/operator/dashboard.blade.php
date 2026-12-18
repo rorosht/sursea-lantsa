@@ -14,8 +14,11 @@
     <div class="lantsa-select">
         @include('partials.icon', ['name' => 'ship'])
         <div>
-            <small>ASSIGNED LANTSA</small>
+            <small>VESSEL &amp; BUSINESS</small>
             <strong>{{ $vesselName }}</strong>
+            @if(session('user.business'))
+                <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+            @endif
         </div>
     </div>
 </div>
@@ -48,9 +51,10 @@
         <table class="data">
             <thead>
                 <tr>
+                    <th>Vessel / Business</th>
                     <th>Route</th>
                     <th>Port / Pier</th>
-                    <th>Departure</th>
+                    <th>Departure Schedule</th>
                     <th>Seats left</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -59,9 +63,20 @@
             <tbody>
                 @forelse($trips as $trip)
                     <tr>
+                        <td>
+                            <strong>{{ $trip[6] ?? $vesselName }}</strong>
+                            @if(!empty($trip[7]) || session('user.business'))
+                                <br><small class="muted">{{ $trip[7] ?: session('user.business') }}</small>
+                            @endif
+                        </td>
                         <td><strong>{{ $trip[0] }}</strong></td>
                         <td class="muted">{{ $trip[1] }}</td>
-                        <td><strong>{{ $trip[2] }}</strong></td>
+                        <td class="nowrap">
+                            <strong>{{ $trip[2] }}</strong>
+                            @if(!empty($trip[8]))
+                                <br><small class="muted">{{ $trip[8] }}</small>
+                            @endif
+                        </td>
                         <td class="{{ $trip[3] === 'Full' || $trip[3] === '2 left' ? 'warn-text' : '' }}"><strong>{{ $trip[3] }}</strong></td>
                         <td>
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($trip[4]) }}">{{ $trip[4] }}</span>
@@ -75,7 +90,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="muted">No trips scheduled yet.</td>
+                        <td colspan="7" class="muted">No trips scheduled yet.</td>
                     </tr>
                 @endforelse
             </tbody>

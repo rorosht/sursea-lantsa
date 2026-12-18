@@ -58,6 +58,11 @@
                 <dt>Number of passengers:</dt>
                 <dd>{{ $ticket['passengers'] }}</dd>
 
+                @if(!empty($ticket['seat_number']))
+                    <dt>Seat #:</dt>
+                    <dd><strong>{{ $ticket['seat_number'] }}</strong></dd>
+                @endif
+
                 <dt>Cargo quantity:</dt>
                 <dd>{{ $ticket['cargo_qty'] }}</dd>
 

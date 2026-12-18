@@ -77,7 +77,7 @@ class AdminDashboardController extends AdminBaseController
             'activeOperatorsCount' => collect(self::operatorRecords())->where('status', 'Active')->count(),
             'activeLantsasCount' => $filteredLantsas->where('status', 'Active')->count(),
             'tripsTodayCount' => $periodTrips->count(),
-            'lantsas' => $filteredLantsas->take(3)->map(fn ($v) => [$v['lantsa'], $v['route'], $v['status']])->all(),
+            'lantsas' => $filteredLantsas->take(3)->map(fn ($v) => [$v['lantsa'], $v['route'], $v['status'], $v['operator'] ?? ''])->all(),
             'availableRoutes' => $availableRoutes,
             'selectedRoute' => $selectedRoute,
             'selectedPeriod' => $selectedPeriod,
@@ -199,17 +199,20 @@ class AdminDashboardController extends AdminBaseController
     public function reports(Request $request)
     {
         $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+        $dateFilter = \App\Services\ReportService::normalizeDate($request->query('date'));
         $vesselFilter = trim((string) $request->query('operator', ''));
         $tripFilter = trim((string) $request->query('trip', ''));
         $reportData = self::adminOperationsReport(
             $period,
             $vesselFilter !== '' ? $vesselFilter : null,
-            $tripFilter !== '' ? $tripFilter : null
+            $tripFilter !== '' ? $tripFilter : null,
+            $dateFilter
         );
 
         return view('admin.reports', [
             'reportData' => $reportData,
             'period' => $period,
+            'dateFilter' => $dateFilter,
             'vesselFilter' => $vesselFilter,
             'tripFilter' => $tripFilter,
         ]);
@@ -218,12 +221,14 @@ class AdminDashboardController extends AdminBaseController
     public function reportsExport(Request $request)
     {
         $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+        $dateFilter = \App\Services\ReportService::normalizeDate($request->query('date'));
         $vesselFilter = trim((string) $request->query('operator', ''));
         $tripFilter = trim((string) $request->query('trip', ''));
         $data = self::adminOperationsReport(
             $period,
             $vesselFilter !== '' ? $vesselFilter : null,
-            $tripFilter !== '' ? $tripFilter : null
+            $tripFilter !== '' ? $tripFilter : null,
+            $dateFilter
         );
 
         $csvRows = [

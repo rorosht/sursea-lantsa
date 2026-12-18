@@ -59,8 +59,9 @@ class OperatorDashboardController extends OperatorBaseController
 
         if ($moduleName === 'reports') {
             $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+            $dateFilter = \App\Services\ReportService::normalizeDate($request->query('date'));
             $tripFilter = trim((string) $request->query('trip', '')) ?: null;
-            $range = \App\Services\PortalDataService::reportPeriodRange($period);
+            $range = \App\Services\PortalDataService::reportPeriodRange($period, $dateFilter);
             $bounds = [$range['start'], $range['end']];
 
             $manifestsQuery = $hasVessel
@@ -74,10 +75,15 @@ class OperatorDashboardController extends OperatorBaseController
                 ? $manifestsQuery->latest()->get()->map(fn ($m) => [
                     'ref' => $m->ref,
                     'trip_code' => $m->trip_code,
+                    'date' => $m->date ?: ($m->created_at ? $m->created_at->format('M d, Y') : date('M d, Y')),
+                    'departure' => $m->departure,
+                    'lantsa' => $m->lantsa,
+                    'business' => $businessName,
                     'name' => $m->name,
                     'contact' => $m->contact,
                     'route' => TripLifecycleService::normalizeRouteLabel($m->route),
                     'passengers' => $m->passengers,
+                    'seat_number' => $m->seat_number,
                     'cargo_desc' => $m->cargo_desc ?: ($m->cargo_qty > 0 ? $m->cargo_qty.' item(s)' : 'No cargo'),
                     'total' => $m->total,
                     'status' => $m->status,
@@ -95,6 +101,10 @@ class OperatorDashboardController extends OperatorBaseController
                 ? $cargosQuery->latest()->get()->map(fn ($c) => [
                     'ref' => $c->ref,
                     'trip_code' => $c->trip_code,
+                    'date' => $c->created_at ? $c->created_at->format('M d, Y') : date('M d, Y'),
+                    'departure' => $c->departure,
+                    'lantsa' => $c->lantsa,
+                    'business' => $businessName,
                     'sender' => $c->sender,
                     'sender_contact' => $c->sender_contact,
                     'receiver' => $c->receiver,
@@ -108,13 +118,15 @@ class OperatorDashboardController extends OperatorBaseController
 
             return view('operator.reports', [
                 'period' => $period,
+                'dateFilter' => $dateFilter,
                 'tripFilter' => $tripFilter ?? '',
                 'vesselName' => $hasVessel ? $vesselName : 'Assigned Vessel',
+                'businessName' => $businessName,
                 'manifests' => $manifests,
                 'cargos' => $cargos,
                 'breakdown' => $hasVessel
-                    ? self::operatorTripRevenueBreakdown($vesselName, $period, $tripFilter)
-                    : self::emptyRevenueBreakdown($period),
+                    ? self::operatorTripRevenueBreakdown($vesselName, $period, $tripFilter, $dateFilter)
+                    : self::emptyRevenueBreakdown($period, $dateFilter),
             ]);
         }
 
@@ -187,10 +199,11 @@ class OperatorDashboardController extends OperatorBaseController
     {
         $vesselName = trim($this->currentVessel());
         $period = self::normalizeReportPeriod($request->query('period', 'daily'));
+        $dateFilter = \App\Services\ReportService::normalizeDate($request->query('date'));
         $tripFilter = trim((string) $request->query('trip', '')) ?: null;
         $breakdown = $vesselName !== ''
-            ? self::operatorTripRevenueBreakdown($vesselName, $period, $tripFilter)
-            : self::emptyRevenueBreakdown($period);
+            ? self::operatorTripRevenueBreakdown($vesselName, $period, $tripFilter, $dateFilter)
+            : self::emptyRevenueBreakdown($period, $dateFilter);
 
         // Separate numeric columns cleanly so Excel never parses "1 / 40" as a date ("Jan-40").
         $csvRows = [

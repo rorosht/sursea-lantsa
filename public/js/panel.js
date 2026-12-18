@@ -95,6 +95,7 @@ document.querySelectorAll("[data-preview-ticket]").forEach(function (button) {
                 "<dt>Reservation reference code:</dt><dd>" + escapeHtml(ref) + "</dd>" +
                 "<dt>Passenger full name:</dt><dd>" + escapeHtml(button.dataset.name) + "</dd>" +
                 "<dt>Number of passengers:</dt><dd>" + escapeHtml(button.dataset.passengers) + "</dd>" +
+                (button.dataset.seat ? "<dt>Seat #:</dt><dd><strong>" + escapeHtml(button.dataset.seat) + "</strong></dd>" : "") +
                 "<dt>Cargo quantity:</dt><dd>" + escapeHtml(button.dataset.cargo || "0") + "</dd>" +
                 "<dt>Route and departure date/time:</dt><dd>" + escapeHtml(button.dataset.route) + "</dd>" +
                 "<dt>Lantsa name:</dt><dd>" + escapeHtml(button.dataset.lantsa) + "</dd>" +
@@ -298,33 +299,13 @@ function lookupTicketByCode(code, sourceLabel) {
                     qrTicketTypeSelect.value = data.kind;
                 }
                 var qrSeatWrap = document.getElementById("qrSeatFieldWrap");
-                var qrSeatSelect = document.getElementById("qrSeatSelect");
-                if (qrSeatWrap && qrSeatSelect) {
+                var qrSeatDisplay = document.getElementById("qrSeatDisplay");
+                if (qrSeatWrap && qrSeatDisplay) {
                     if (data.kind === "passenger" || data.kind === "waitlist") {
-                        qrSeatSelect.innerHTML = "";
-                        var blankOpt = document.createElement("option");
-                        blankOpt.value = "";
-                        blankOpt.textContent = "Unassigned";
-                        qrSeatSelect.appendChild(blankOpt);
-
-                        if (data.seat_number) {
-                            var curOpt = document.createElement("option");
-                            curOpt.value = data.seat_number;
-                            curOpt.textContent = data.seat_number + " (Current)";
-                            curOpt.selected = true;
-                            qrSeatSelect.appendChild(curOpt);
-                        }
-
-                        var avail = Array.isArray(data.available_seats) ? data.available_seats : [];
-                        avail.forEach(function (seatCode) {
-                            var opt = document.createElement("option");
-                            opt.value = seatCode;
-                            opt.textContent = seatCode;
-                            qrSeatSelect.appendChild(opt);
-                        });
+                        qrSeatDisplay.value = data.seat_number || "Unassigned";
                         qrSeatWrap.classList.remove("hidden");
                     } else {
-                        qrSeatSelect.innerHTML = '<option value="">Keep current / Unassigned</option>';
+                        qrSeatDisplay.value = "Unassigned";
                         qrSeatWrap.classList.add("hidden");
                     }
                 }
@@ -334,9 +315,9 @@ function lookupTicketByCode(code, sourceLabel) {
                 }
             } else {
                 var qrSeatWrapReset = document.getElementById("qrSeatFieldWrap");
-                var qrSeatSelectReset = document.getElementById("qrSeatSelect");
-                if (qrSeatWrapReset && qrSeatSelectReset) {
-                    qrSeatSelectReset.innerHTML = '<option value="">Keep current / Unassigned</option>';
+                var qrSeatDisplayReset = document.getElementById("qrSeatDisplay");
+                if (qrSeatWrapReset && qrSeatDisplayReset) {
+                    qrSeatDisplayReset.value = "Unassigned";
                     qrSeatWrapReset.classList.add("hidden");
                 }
                 if (qrScannedInput) qrScannedInput.value = cleanCode;

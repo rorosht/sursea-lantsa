@@ -149,6 +149,7 @@ class PortalDataService
             'ref' => $manifest->ref,
             'name' => $manifest->name,
             'passengers' => $manifest->passengers,
+            'seat_number' => $manifest->seat_number,
             'cargo_qty' => $manifest->cargo_qty,
             'route' => $origin.'-'.$destination.', '.$manifest->date.', '.$manifest->departure,
             'date' => $manifest->date,
@@ -428,7 +429,7 @@ class PortalDataService
         return $vesselName === ''
             ? []
             : array_map(
-                fn ($trip) => [$trip['route'], 'Via '.$trip['port'], $trip['departure'], $trip['seats_left'], $trip['op_status'], $trip['id']],
+                fn ($trip) => [$trip['route'], 'Via '.$trip['port'], $trip['departure'], $trip['seats_left'], $trip['op_status'], $trip['id'], $trip['lantsa'] ?? $vesselName, $trip['operator'] ?? (session('user.business') ?? ''), $trip['date'] ?? ''],
                 TripLifecycleService::tripScheduleRecords($vesselName)
             );
     }
@@ -850,6 +851,26 @@ class PortalDataService
         return self::formatManifestList($query->get(), true);
     }
 
+    public static function vesselBusinessMap(): array
+    {
+        $map = [];
+        foreach (Lantsa::all(['lantsa', 'operator']) as $vessel) {
+            $key = strtolower(trim((string) $vessel->lantsa));
+            if ($key !== '' && trim((string) $vessel->operator) !== '') {
+                $map[$key] = trim((string) $vessel->operator);
+            }
+        }
+        foreach (User::where('role', 'operator')->get(['lantsa', 'business', 'name']) as $op) {
+            $key = strtolower(trim((string) $op->lantsa));
+            $biz = trim((string) ($op->business ?: $op->name));
+            if ($key !== '' && $biz !== '') {
+                $map[$key] = $biz;
+            }
+        }
+
+        return $map;
+    }
+
     /**
      * Format manifests with per-trip queue positions for Manifest and Waiting List views.
      *
@@ -860,6 +881,7 @@ class PortalDataService
     {
         $positionCounters = [];
         $records = [];
+        $businessMap = self::vesselBusinessMap();
 
         foreach ($manifests as $manifest) {
             $cargoDesc = $manifest->cargo_desc ?: ($manifest->cargo_qty > 0 ? $manifest->cargo_qty.' item(s)' : 'None');
@@ -869,6 +891,7 @@ class PortalDataService
                 $positionCounters[$bucket] = ($positionCounters[$bucket] ?? 0) + 1;
                 $position = $positionCounters[$bucket];
             }
+            $vesselKey = strtolower(trim((string) $manifest->lantsa));
 
             $item = [
                 'ref' => $manifest->ref,
@@ -880,6 +903,7 @@ class PortalDataService
                 'departure' => $manifest->departure,
                 'date' => $manifest->date,
                 'lantsa' => $manifest->lantsa,
+                'business' => $businessMap[$vesselKey] ?? '',
                 'passengers' => $manifest->passengers,
                 'seat_number' => $manifest->seat_number,
                 'cargo_qty' => $manifest->cargo_qty,
@@ -908,8 +932,10 @@ class PortalDataService
             $query->where('trip_code', $tripCodeFilter);
         }
 
+        $businessMap = self::vesselBusinessMap();
         $records = [];
         foreach ($query->get() as $cargo) {
+            $vesselKey = strtolower(trim((string) $cargo->lantsa));
             $records[] = [
                 'ref' => $cargo->ref,
                 'trip_code' => $cargo->trip_code,
@@ -921,7 +947,9 @@ class PortalDataService
                 'qty' => $cargo->qty,
                 'route' => TripLifecycleService::normalizeRouteLabel($cargo->route),
                 'departure' => $cargo->departure,
+                'date' => $cargo->created_at ? $cargo->created_at->format('M d, Y') : date('M d, Y'),
                 'lantsa' => $cargo->lantsa,
+                'business' => $businessMap[$vesselKey] ?? '',
                 'fee' => $cargo->fee,
                 'status' => $cargo->status,
             ];
@@ -1034,18 +1062,18 @@ class PortalDataService
 
     public static function normalizeReportPeriod(?string $period): string { return ReportService::normalizePeriod($period); }
 
-    public static function reportPeriodRange(string $period): array { return ReportService::periodRange($period); }
+    public static function reportPeriodRange(string $period, ?string $anchorDate = null): array { return ReportService::periodRange($period, $anchorDate); }
 
-    public static function emptyRevenueBreakdown(?string $period = null): array { return ReportService::emptyBreakdown($period); }
+    public static function emptyRevenueBreakdown(?string $period = null, ?string $anchorDate = null): array { return ReportService::emptyBreakdown($period, $anchorDate); }
 
-    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null): array
+    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null, ?string $anchorDate = null): array
     {
-        return ReportService::operatorBreakdown($vesselName, $period, $tripCodeFilter);
+        return ReportService::operatorBreakdown($vesselName, $period, $tripCodeFilter, $anchorDate);
     }
 
-    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null): array
+    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null, ?string $anchorDate = null): array
     {
-        return ReportService::adminReport($period, $vesselFilter, $tripFilter);
+        return ReportService::adminReport($period, $vesselFilter, $tripFilter, $anchorDate);
     }
 
     /**

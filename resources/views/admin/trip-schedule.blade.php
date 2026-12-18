@@ -167,9 +167,9 @@
         <table class="data" id="filterTable">
             <thead>
                 <tr>
-                    <th>Departure</th>
+                    <th>Departure Schedule</th>
                     <th>Route</th>
-                    <th>Lantsa &amp; operator</th>
+                    <th>Vessel &amp; Business</th>
                     <th>Seat capacity</th>
                     <th>Seats left</th>
                     <th>Status</th>

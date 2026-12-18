@@ -8,28 +8,43 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Operations Reports &amp; Revenue</h1>
-        <p class="subtitle">{{ $breakdown['period_label'] }} gross revenue, passenger fare collections, cargo freight, trips, and transaction logs for {{ $vesselName }} ({{ $breakdown['range_label'] }}).</p>
+        <p class="subtitle">{{ $breakdown['period_label'] }} gross revenue, passenger fare collections, cargo freight, trips, and transaction logs for {{ $vesselName }}@if(!empty($businessName)) ({{ $businessName }})@endif ({{ $breakdown['range_label'] }}).</p>
     </div>
 
     <div class="head-filters">
         <div class="period-tabs" role="tablist" aria-label="Report period">
             @foreach(['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'] as $key => $label)
                 <a
-                    href="{{ route('operator.module', array_filter(['module' => 'reports', 'period' => $key, 'trip' => $tripFilter ?? ''])) }}"
+                    href="{{ route('operator.module', array_filter(['module' => 'reports', 'period' => $key, 'date' => $dateFilter ?? '', 'trip' => $tripFilter ?? ''])) }}"
                     @class(['period-tab', 'active' => $period === $key])
                 >{{ $label }}</a>
             @endforeach
         </div>
         <form method="GET" action="{{ route('operator.module', 'reports') }}" class="inline-action-form">
             <input type="hidden" name="period" value="{{ $period }}">
+            @if(!empty($tripFilter))
+                <input type="hidden" name="trip" value="{{ $tripFilter }}">
+            @endif
+            <input
+                type="date"
+                name="date"
+                value="{{ $dateFilter ?? date('Y-m-d') }}"
+                class="input-select report-date-input"
+                aria-label="Filter reports by date"
+                onchange="this.form.submit()"
+            >
+        </form>
+        <form method="GET" action="{{ route('operator.module', 'reports') }}" class="inline-action-form">
+            <input type="hidden" name="period" value="{{ $period }}">
+            <input type="hidden" name="date" value="{{ $dateFilter ?? date('Y-m-d') }}">
             <select name="trip" class="input-select small-select" aria-label="Filter by trip" onchange="this.form.submit()">
                 <option value="">All trips</option>
                 @foreach($breakdown['trips_list'] ?? [] as $tr)
-                    <option value="{{ $tr['code'] }}" @selected(($tripFilter ?? '') === $tr['code'])>{{ $tr['code'] }} · {{ $tr['route'] }} ({{ $tr['departure'] }})</option>
+                    <option value="{{ $tr['code'] }}" @selected(($tripFilter ?? '') === $tr['code'])>{{ $tr['code'] }} · {{ $tr['route'] }} ({{ $tr['departure'] }}@if(!empty($tr['date'])) · {{ $tr['date'] }}@endif)</option>
                 @endforeach
             </select>
         </form>
-        <a href="{{ route('operator.reports.export', array_filter(['period' => $period, 'trip' => $tripFilter ?? ''])) }}" class="btn btn-blue">
+        <a href="{{ route('operator.reports.export', array_filter(['period' => $period, 'date' => $dateFilter ?? '', 'trip' => $tripFilter ?? ''])) }}" class="btn btn-blue">
             Export {{ strtolower($breakdown['period_label']) }} CSV @include('partials.icon', ['name' => 'download'])
         </a>
     </div>
@@ -70,10 +85,14 @@
             <p class="subtitle">Scheduled crossings, passenger occupancy, cargo volume, and gross revenue per trip ({{ $breakdown['range_label'] }}).</p>
         </div>
         <form method="GET" action="{{ route('operator.module', 'reports') }}">
+            <input type="hidden" name="date" value="{{ $dateFilter ?? date('Y-m-d') }}">
+            @if(!empty($tripFilter))
+                <input type="hidden" name="trip" value="{{ $tripFilter }}">
+            @endif
             <select name="period" class="input-select small-select" aria-label="Filter period" onchange="this.form.submit()">
-                <option value="daily" @selected($period === 'daily')>Today · {{ $vesselName }}</option>
-                <option value="weekly" @selected($period === 'weekly')>This week · {{ $vesselName }}</option>
-                <option value="monthly" @selected($period === 'monthly')>This month · {{ $vesselName }}</option>
+                <option value="daily" @selected($period === 'daily')>Daily · {{ $vesselName }}</option>
+                <option value="weekly" @selected($period === 'weekly')>Weekly · {{ $vesselName }}</option>
+                <option value="monthly" @selected($period === 'monthly')>Monthly · {{ $vesselName }}</option>
             </select>
         </form>
     </div>
@@ -83,7 +102,9 @@
             <thead>
                 <tr>
                     <th>Trip ID</th>
-                    <th>Departure &amp; Arrival</th>
+                    <th>Date</th>
+                    <th>Vessel / Business</th>
+                    <th>Departure Schedule</th>
                     <th>Route</th>
                     <th>Passengers</th>
                     <th>Passenger revenue</th>
@@ -97,6 +118,13 @@
                 @forelse($breakdown['trip_rows'] as $t)
                     <tr>
                         <td class="nowrap"><strong>{{ $t['code'] ?? '—' }}</strong></td>
+                        <td class="nowrap">{{ $t['date'] ?? $breakdown['range_label'] }}</td>
+                        <td>
+                            <strong>{{ $t['lantsa'] ?? $vesselName }}</strong>
+                            @if(!empty($t['operator']) || !empty($businessName))
+                                <br><small class="muted">{{ $t['operator'] ?: $businessName }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap">
                             <strong>{{ $t['departure'] }}</strong>
                             @if(!empty($t['arrival']) && $t['arrival'] !== '—')
@@ -118,13 +146,13 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="muted">No trips recorded for this period.</td>
+                        <td colspan="11" class="muted">No trips recorded for this period.</td>
                     </tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="3">TOTAL ({{ count($breakdown['trip_rows']) }} TRIPS)</td>
+                    <td colspan="5">TOTAL ({{ count($breakdown['trip_rows']) }} TRIPS)</td>
                     <td class="nowrap">{{ $breakdown['total_passengers'] }} / {{ $breakdown['total_seat_capacity'] }} seats</td>
                     <td class="nowrap">₱{{ number_format($breakdown['passenger_revenue']) }}</td>
                     <td class="nowrap">{{ $breakdown['total_cargo_items'] }} / {{ $breakdown['total_cargo_capacity'] }} items</td>
@@ -156,7 +184,7 @@
             <option value="Reserved">Reserved</option>
             <option value="Delivered">Delivered</option>
         </select>
-        <a href="{{ route('operator.reports.export', array_filter(['period' => $period, 'trip' => $tripFilter ?? ''])) }}" class="input-select export-link">Export CSV</a>
+        <a href="{{ route('operator.reports.export', array_filter(['period' => $period, 'date' => $dateFilter ?? '', 'trip' => $tripFilter ?? ''])) }}" class="input-select export-link">Export CSV</a>
     </div>
 
     <div class="table-wrap">
@@ -164,7 +192,9 @@
             <thead>
                 <tr>
                     <th>Ref ID</th>
+                    <th>Date &amp; Departure</th>
                     <th>Type</th>
+                    <th>Vessel / Business</th>
                     <th>Customer / Sender</th>
                     <th>Route</th>
                     <th>Details</th>
@@ -175,15 +205,32 @@
             <tbody>
                 @foreach($manifests as $m)
                     <tr>
-                        <td class="nowrap"><strong>{{ $m['ref'] }}</strong></td>
+                        <td class="nowrap">
+                            <strong>{{ $m['ref'] }}</strong>
+                            @if(!empty($m['trip_code']))
+                                <br><small class="muted">{{ $m['trip_code'] }}</small>
+                            @endif
+                        </td>
+                        <td class="nowrap">
+                            <strong>{{ $m['date'] ?? $breakdown['range_label'] }}</strong>
+                            @if(!empty($m['departure']))
+                                <br><small class="muted">{{ $m['departure'] }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap"><span class="badge blue">Passenger Seat</span></td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $m['lantsa'] ?? $vesselName }}</strong>
+                            @if(!empty($m['business']) || !empty($businessName))
+                                <small class="muted">{{ $m['business'] ?: $businessName }}</small>
+                            @endif
+                        </td>
                         <td class="manifest-party-cell">
                             <strong>{{ $m['name'] }}</strong>
                             <small class="muted">{{ $m['contact'] }}</small>
                         </td>
                         <td class="manifest-route-cell">{{ $m['route'] }}</td>
                         <td class="manifest-cargo-cell">
-                            <small class="muted" style="display: block; margin-bottom: 4px;">{{ $m['passengers'] }} {{ (int) $m['passengers'] === 1 ? 'passenger' : 'passengers' }}</small>
+                            <small class="muted" style="display: block; margin-bottom: 4px;">{{ $m['passengers'] }} {{ (int) $m['passengers'] === 1 ? 'passenger' : 'passengers' }}@if(!empty($m['seat_number'])) · Seat {{ $m['seat_number'] }}@endif</small>
                             @include('partials.cargo-chips', ['raw' => ($m['cargo_desc'] ?? '') === 'No cargo' ? '' : ($m['cargo_desc'] ?? ''), 'qty' => 0])
                         </td>
                         <td class="nowrap"><strong>₱{{ number_format((float) $m['total']) }}</strong></td>
@@ -192,8 +239,25 @@
                 @endforeach
                 @foreach($cargos as $c)
                     <tr>
-                        <td class="nowrap"><strong>{{ $c['ref'] }}</strong></td>
+                        <td class="nowrap">
+                            <strong>{{ $c['ref'] }}</strong>
+                            @if(!empty($c['trip_code']))
+                                <br><small class="muted">{{ $c['trip_code'] }}</small>
+                            @endif
+                        </td>
+                        <td class="nowrap">
+                            <strong>{{ $c['date'] ?? $breakdown['range_label'] }}</strong>
+                            @if(!empty($c['departure']))
+                                <br><small class="muted">{{ $c['departure'] }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap"><span class="badge amber">Cargo Freight</span></td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $c['lantsa'] ?? $vesselName }}</strong>
+                            @if(!empty($c['business']) || !empty($businessName))
+                                <small class="muted">{{ $c['business'] ?: $businessName }}</small>
+                            @endif
+                        </td>
                         <td class="manifest-party-cell">
                             <strong>{{ $c['sender'] }} → {{ $c['receiver'] }}</strong>
                             <small class="muted">{{ $c['sender_contact'] }}</small>
@@ -209,7 +273,7 @@
                 @endforeach
                 @if(empty($manifests) && empty($cargos))
                     <tr>
-                        <td colspan="7" class="muted">No transactions recorded for this period.</td>
+                        <td colspan="9" class="muted">No transactions recorded for this period.</td>
                     </tr>
                 @endif
             </tbody>

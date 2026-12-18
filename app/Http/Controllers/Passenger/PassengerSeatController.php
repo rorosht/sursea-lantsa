@@ -42,7 +42,13 @@ class PassengerSeatController extends PassengerBaseController
             }
         }
 
-        return view('passenger.seat-form', ['trip' => $trip]);
+        $tripModel = Trip::where('code', $trip['id'])->first();
+        $seatMap = self::tripSeatMap($tripModel);
+
+        return view('passenger.seat-form', [
+            'trip' => $trip,
+            'seatMap' => $seatMap,
+        ]);
     }
 
     public function seatStore(Request $request, $tripId)
@@ -77,11 +83,27 @@ class PassengerSeatController extends PassengerBaseController
             'name' => 'required|string|max:100',
             'contact' => ['required', 'string', 'max:20', 'regex:'.self::PH_PHONE_REGEX],
             'passengers' => 'required|integer|min:1|max:'.$trip['left'],
+            'seat_number' => 'required|string|max:120',
             'cargo_name' => 'nullable|array|max:20',
             'cargo_name.*' => 'nullable|string|max:60',
             'cargo_qty' => 'nullable|array|max:20',
             'cargo_qty.*' => 'nullable|integer|min:1|max:99',
-        ], self::phPhoneMessages(['contact']));
+        ], array_merge(self::phPhoneMessages(['contact']), [
+            'seat_number.required' => 'Please select your preferred seat number(s) before reserving.',
+        ]));
+
+        $selectedSeats = array_values(array_unique(array_filter(array_map(
+            fn ($s) => strtoupper(trim($s)),
+            explode(',', (string) ($formData['seat_number'] ?? ''))
+        ))));
+        $requiredSeatsCount = (int) $formData['passengers'];
+        if (count($selectedSeats) !== $requiredSeatsCount) {
+            return back()
+                ->withErrors(['seat_number' => 'Please select exactly '.$requiredSeatsCount.' preferred '.($requiredSeatsCount === 1 ? 'seat' : 'seats').' to match your number of passengers.'])
+                ->withInput();
+        }
+        $normalizedSeatString = implode(', ', $selectedSeats);
+        $formData['seat_number'] = $normalizedSeatString;
 
         $cargoItemList = $this->parseCargoItems($formData);
         $cargoSummary = $this->formatCargoSummary($cargoItemList, 'None');
@@ -102,7 +124,7 @@ class PassengerSeatController extends PassengerBaseController
         $ticket = null;
         $lockFailureRedirect = null;
 
-        DB::transaction(function () use ($trip, $formData, $cargoDescription, $username, $usernameForDb, $sessionUserId, &$ticket, &$lockFailureRedirect) {
+        DB::transaction(function () use ($trip, $formData, $selectedSeats, $normalizedSeatString, $cargoDescription, $username, $usernameForDb, $sessionUserId, &$ticket, &$lockFailureRedirect) {
             if ($sessionUserId) {
                 User::where('id', $sessionUserId)->lockForUpdate()->first();
             }
@@ -140,6 +162,40 @@ class PassengerSeatController extends PassengerBaseController
 
                 return;
             }
+
+            $validSeats = $tripModel->seatGrid()['all'];
+            $invalidSeats = array_values(array_diff($selectedSeats, $validSeats));
+            if (! empty($invalidSeats)) {
+                $lockFailureRedirect = back()
+                    ->withErrors(['seat_number' => 'Selected seat(s) '.implode(', ', $invalidSeats).' are not valid for this vessel.'])
+                    ->withInput();
+
+                return;
+            }
+
+            $occupiedSeats = [];
+            Manifest::where('trip_code', $tripModel->code)
+                ->whereNull('archived_at')
+                ->whereNotIn('status', ['Cancelled'])
+                ->whereNotNull('seat_number')
+                ->where('seat_number', '!=', '')
+                ->lockForUpdate()
+                ->get()
+                ->each(function (Manifest $existing) use (&$occupiedSeats): void {
+                    foreach (array_filter(array_map('trim', explode(',', (string) $existing->seat_number))) as $code) {
+                        $occupiedSeats[strtoupper($code)] = true;
+                    }
+                });
+
+            $takenSeats = array_values(array_filter($selectedSeats, fn (string $code) => isset($occupiedSeats[$code])));
+            if (! empty($takenSeats)) {
+                $lockFailureRedirect = back()
+                    ->withErrors(['seat_number' => 'Seat(s) '.implode(', ', $takenSeats).' are already taken. Please select other available seat(s).'])
+                    ->withInput();
+
+                return;
+            }
+
             self::adjustTripReservedSeats($tripModel, (int) $formData['passengers']);
 
             $referenceCode = $this->nextReferenceCode('manifest');
@@ -163,6 +219,7 @@ class PassengerSeatController extends PassengerBaseController
                 'date' => $trip['date'],
                 'lantsa' => $trip['lantsa'],
                 'passengers' => $ticket['passengers'],
+                'seat_number' => $normalizedSeatString,
                 'cargo_qty' => $ticket['cargo_qty'],
                 'cargo_desc' => $cargoDescription,
                 'total' => $ticket['total'],
@@ -184,6 +241,7 @@ class PassengerSeatController extends PassengerBaseController
                 'date' => $trip['date'].', '.strtoupper($trip['departure']),
                 'lantsa' => $trip['lantsa'],
                 'passengers' => $ticket['passengers'],
+                'seat_number' => $normalizedSeatString,
                 'cargo_qty' => $ticket['cargo_qty'],
                 'qty' => $ticket['cargo_qty'],
                 'items' => $cargoDescription,

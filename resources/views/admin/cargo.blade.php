@@ -163,7 +163,8 @@
                     <th>Receiver</th>
                     <th>Items</th>
                     <th class="cargo-num-cell">Qty</th>
-                    <th>Lantsa</th>
+                    <th>Vessel &amp; Business</th>
+                    <th>Departure Schedule</th>
                     <th>Status</th>
                     <th>Action</th>
                 </tr>
@@ -185,7 +186,18 @@
                             <small class="cargo-items-meta">{{ $cargo['route'] }} · ₱{{ $cargo['fee'] }}</small>
                         </td>
                         <td class="cargo-num-cell"><strong>{{ $cargo['qty'] }}</strong></td>
-                        <td class="cargo-vessel-cell">{{ $cargo['lantsa'] }}</td>
+                        <td class="cargo-party-cell">
+                            <strong>{{ $cargo['lantsa'] }}</strong>
+                            @if(!empty($cargo['business']))
+                                <small class="muted">{{ $cargo['business'] }}</small>
+                            @endif
+                        </td>
+                        <td class="cargo-party-cell">
+                            <strong>{{ $cargo['departure'] ?: 'Scheduled' }}</strong>
+                            @if(!empty($cargo['date']))
+                                <small class="muted">{{ $cargo['date'] }}</small>
+                            @endif
+                        </td>
                         <td class="cargo-status-cell">
                             <span class="badge {{ \App\Http\Controllers\Controller::badge($cargo['status']) }}" data-status-badge>{{ $cargo['status'] }}</span>
                         </td>
@@ -248,7 +260,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No cargo deliveries logged yet.</td>
+                        <td colspan="9" class="muted">No cargo deliveries logged yet.</td>
                     </tr>
                 @endforelse
             </tbody>

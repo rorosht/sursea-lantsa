@@ -13,7 +13,17 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Waiting list</h1>
-        <p class="subtitle">Passengers waiting for a seat on a full trip. Promote queued passengers when a seat opens or remove cancelled entries.</p>
+        <p class="subtitle">Passengers waiting for a seat on a full trip for {{ session('user.lantsa', 'your vessel') }}@if(session('user.business')) ({{ session('user.business') }})@endif.</p>
+    </div>
+    <div class="lantsa-select">
+        @include('partials.icon', ['name' => 'ship'])
+        <div>
+            <small>VESSEL &amp; BUSINESS</small>
+            <strong>{{ session('user.lantsa', 'Assigned Vessel') }}</strong>
+            @if(session('user.business'))
+                <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+            @endif
+        </div>
     </div>
 </div>
 
@@ -73,8 +83,9 @@
                 <tr>
                     <th>Position</th>
                     <th>Passenger</th>
+                    <th>Vessel / Business</th>
                     <th>Route</th>
-                    <th>Departure Date &amp; Time</th>
+                    <th>Departure Schedule</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Seat #</th>
@@ -94,6 +105,10 @@
                         <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
                             <small class="muted">Ref {{ $row['ref'] }} · {{ $row['contact'] }}</small>
+                        </td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $row['lantsa'] ?: session('user.lantsa', '—') }}</strong>
+                            <small class="muted">{{ $row['business'] ?: session('user.business', '') }}</small>
                         </td>
                         <td class="manifest-route-cell">{{ $row['route'] }}</td>
                         <td class="nowrap">
@@ -161,7 +176,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10" class="muted">No passengers on the waiting list.</td>
+                        <td colspan="11" class="muted">No passengers on the waiting list.</td>
                     </tr>
                 @endforelse
             </tbody>

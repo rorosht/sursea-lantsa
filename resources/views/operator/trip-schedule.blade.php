@@ -13,12 +13,24 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Trip schedule</h1>
-        <p class="subtitle">Monitor and update today’s crossings, seat capacity, and trip availability for {{ $vesselName }}.</p>
+        <p class="subtitle">Monitor and update today’s crossings, seat capacity, and trip availability for {{ $vesselName }}@if(session('user.business')) ({{ session('user.business') }})@endif.</p>
     </div>
 
-    <button type="button" class="btn btn-blue" data-toggle-box="opAddTripBox">
-        @include('partials.icon', ['name' => 'plus']) Add trip
-    </button>
+    <div class="head-filters">
+        <div class="lantsa-select">
+            @include('partials.icon', ['name' => 'ship'])
+            <div>
+                <small>VESSEL &amp; BUSINESS</small>
+                <strong>{{ $vesselName }}</strong>
+                @if(session('user.business'))
+                    <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+                @endif
+            </div>
+        </div>
+        <button type="button" class="btn btn-blue" data-toggle-box="opAddTripBox">
+            @include('partials.icon', ['name' => 'plus']) Add trip
+        </button>
+    </div>
 </div>
 
 <div class="stat-grid cols-3">
@@ -256,7 +268,8 @@
         <table class="data" id="filterTable">
             <thead>
                 <tr>
-                    <th>Departure &amp; Arrival</th>
+                    <th>Vessel / Business</th>
+                    <th>Departure Schedule</th>
                     <th>Route</th>
                     <th>Seats reserved</th>
                     <th>Seats left</th>
@@ -267,10 +280,16 @@
             <tbody>
                 @forelse($trips as $trip)
                     <tr>
+                        <td>
+                            <strong>{{ $trip['lantsa'] ?? $vesselName }}</strong>
+                            @if(!empty($trip['operator']) || session('user.business'))
+                                <br><small class="muted">{{ $trip['operator'] ?: session('user.business') }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap">
                             <strong>{{ $trip['departure'] }}</strong>
                             <br>
-                            <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }}</small>
+                            <small class="muted">Arr: {{ $trip['arrival'] ?? '—' }}@if(!empty($trip['date'])) · {{ $trip['date'] }}@endif</small>
                         </td>
                         <td>
                             <strong>{{ $trip['route'] }}</strong>
@@ -320,7 +339,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="muted">No trips scheduled yet.</td>
+                        <td colspan="7" class="muted">No trips scheduled yet.</td>
                     </tr>
                 @endforelse
             </tbody>

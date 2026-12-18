@@ -143,6 +143,7 @@ abstract class PassengerBaseController extends Controller
             'ref' => $referenceCode,
             'name' => $formData['name'],
             'passengers' => $passengerCount,
+            'seat_number' => $formData['seat_number'] ?? null,
             'cargo_qty' => $totalCargoQuantity,
             'route' => $trip['short'].', '.$trip['date'].', '.$trip['departure'],
             'lantsa' => $trip['lantsa'],

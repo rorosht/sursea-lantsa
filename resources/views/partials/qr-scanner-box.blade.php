@@ -92,10 +92,8 @@
                 </div>
 
                 <div class="form-field hidden" id="qrSeatFieldWrap">
-                    <label for="qrSeatSelect">Assign Seat Number</label>
-                    <select id="qrSeatSelect" name="seat_number" class="input-select" style="width: 100%;">
-                        <option value="">Keep current / Unassigned</option>
-                    </select>
+                    <label for="qrSeatDisplay">Passenger Chosen Seat #</label>
+                    <input type="text" id="qrSeatDisplay" value="Unassigned" readonly>
                 </div>
 
                 <button type="submit" class="btn btn-blue btn-block">

@@ -72,7 +72,10 @@
         <div class="lantsa-list">
             @forelse($lantsas as $lantsa)
                 <div class="lantsa-item">
-                    <div><strong>{{ $lantsa[0] }}</strong><small>{{ $lantsa[1] }}</small></div>
+                    <div>
+                        <strong>{{ $lantsa[0] }}@if(!empty($lantsa[3])) <span class="muted" style="font-weight:500;">· {{ $lantsa[3] }}</span>@endif</strong>
+                        <small>{{ $lantsa[1] }}</small>
+                    </div>
                     <span class="badge {{ \App\Http\Controllers\Controller::badge($lantsa[2]) }}">{{ $lantsa[2] }}</span>
                 </div>
             @empty

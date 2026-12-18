@@ -15,13 +15,31 @@
         <div class="period-tabs" role="tablist" aria-label="Report period">
             @foreach(['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'] as $key => $label)
                 <a
-                    href="{{ route('admin.reports', array_filter(['period' => $key, 'operator' => $vesselFilter, 'trip' => $tripFilter ?? ''])) }}"
+                    href="{{ route('admin.reports', array_filter(['period' => $key, 'date' => $dateFilter ?? '', 'operator' => $vesselFilter, 'trip' => $tripFilter ?? ''])) }}"
                     @class(['period-tab', 'active' => $period === $key])
                 >{{ $label }}</a>
             @endforeach
         </div>
         <form method="GET" action="{{ route('admin.reports') }}" class="inline-action-form">
             <input type="hidden" name="period" value="{{ $period }}">
+            @if($vesselFilter !== '')
+                <input type="hidden" name="operator" value="{{ $vesselFilter }}">
+            @endif
+            @if(!empty($tripFilter))
+                <input type="hidden" name="trip" value="{{ $tripFilter }}">
+            @endif
+            <input
+                type="date"
+                name="date"
+                value="{{ $dateFilter ?? date('Y-m-d') }}"
+                class="input-select report-date-input"
+                aria-label="Filter reports by date"
+                onchange="this.form.submit()"
+            >
+        </form>
+        <form method="GET" action="{{ route('admin.reports') }}" class="inline-action-form">
+            <input type="hidden" name="period" value="{{ $period }}">
+            <input type="hidden" name="date" value="{{ $dateFilter ?? date('Y-m-d') }}">
             @if(!empty($tripFilter))
                 <input type="hidden" name="trip" value="{{ $tripFilter }}">
             @endif
@@ -34,18 +52,19 @@
         </form>
         <form method="GET" action="{{ route('admin.reports') }}" class="inline-action-form">
             <input type="hidden" name="period" value="{{ $period }}">
+            <input type="hidden" name="date" value="{{ $dateFilter ?? date('Y-m-d') }}">
             @if($vesselFilter !== '')
                 <input type="hidden" name="operator" value="{{ $vesselFilter }}">
             @endif
             <select name="trip" class="input-select small-select" aria-label="Filter by trip" onchange="this.form.submit()">
                 <option value="">All trips</option>
                 @foreach($reportData['trips_list'] ?? [] as $tr)
-                    <option value="{{ $tr['code'] }}" @selected(($tripFilter ?? '') === $tr['code'])>{{ $tr['code'] }} · {{ $tr['lantsa'] }} ({{ $tr['departure'] }})</option>
+                    <option value="{{ $tr['code'] }}" @selected(($tripFilter ?? '') === $tr['code'])>{{ $tr['code'] }} · {{ $tr['lantsa'] }} ({{ $tr['departure'] }}@if(!empty($tr['date'])) · {{ $tr['date'] }}@endif)</option>
                 @endforeach
             </select>
         </form>
         <a
-            href="{{ route('admin.reports.export', array_filter(['period' => $period, 'operator' => $vesselFilter, 'trip' => $tripFilter ?? ''])) }}"
+            href="{{ route('admin.reports.export', array_filter(['period' => $period, 'date' => $dateFilter ?? '', 'operator' => $vesselFilter, 'trip' => $tripFilter ?? ''])) }}"
             class="btn btn-blue"
         >
             Export {{ strtolower($reportData['period_label']) }} CSV @include('partials.icon', ['name' => 'download'])
@@ -110,8 +129,8 @@
             <thead>
                 <tr>
                     <th>Trip ID</th>
-                    <th>Schedule</th>
-                    <th>Operator &amp; Vessel</th>
+                    <th>Date &amp; Departure</th>
+                    <th>Vessel &amp; Business</th>
                     <th>Route</th>
                     <th>Passengers</th>
                     <th>Passenger revenue</th>
@@ -240,7 +259,8 @@
             <thead>
                 <tr>
                     <th>Trip ID</th>
-                    <th>Lantsa</th>
+                    <th>Date &amp; Departure</th>
+                    <th>Vessel &amp; Business</th>
                     <th>Ref / Tracking</th>
                     <th>Type</th>
                     <th>Passenger / Sender</th>
@@ -253,7 +273,18 @@
                 @foreach($reportData['recorded_manifests'] ?? [] as $pm)
                     <tr>
                         <td class="nowrap"><strong>{{ $pm['trip_code'] ?? '—' }}</strong></td>
-                        <td class="nowrap">{{ $pm['lantsa'] ?? '—' }}</td>
+                        <td class="nowrap">
+                            <strong>{{ $pm['date'] ?? $reportData['range_label'] }}</strong>
+                            @if(!empty($pm['departure']))
+                                <br><small class="muted">{{ $pm['departure'] }}</small>
+                            @endif
+                        </td>
+                        <td class="nowrap">
+                            <strong>{{ $pm['lantsa'] ?? '—' }}</strong>
+                            @if(!empty($pm['operator']))
+                                <br><small class="muted">{{ $pm['operator'] }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap"><strong>{{ $pm['ref'] ?? '' }}</strong></td>
                         <td class="nowrap"><span class="badge blue">Passenger</span></td>
                         <td>{{ $pm['name'] ?? '' }} <small class="muted">({{ $pm['contact'] ?? '' }})</small></td>
@@ -265,7 +296,18 @@
                 @foreach($reportData['recorded_cargos'] ?? [] as $cm)
                     <tr>
                         <td class="nowrap"><strong>{{ $cm['trip_code'] ?? '—' }}</strong></td>
-                        <td class="nowrap">{{ $cm['lantsa'] ?? '—' }}</td>
+                        <td class="nowrap">
+                            <strong>{{ $cm['date'] ?? $reportData['range_label'] }}</strong>
+                            @if(!empty($cm['departure']))
+                                <br><small class="muted">{{ $cm['departure'] }}</small>
+                            @endif
+                        </td>
+                        <td class="nowrap">
+                            <strong>{{ $cm['lantsa'] ?? '—' }}</strong>
+                            @if(!empty($cm['operator']))
+                                <br><small class="muted">{{ $cm['operator'] }}</small>
+                            @endif
+                        </td>
                         <td class="nowrap"><strong>{{ $cm['ref'] ?? '' }}</strong></td>
                         <td class="nowrap"><span class="badge amber">Cargo</span></td>
                         <td>{{ $cm['sender'] ?? '' }} → {{ $cm['receiver'] ?? '' }}</td>

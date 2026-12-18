@@ -17,7 +17,7 @@
 
     @include('partials.trip-bar', ['trip' => $trip, 'arrival' => false])
 
-    <form class="reserve-card" method="POST" action="{{ route('seat.store', $trip['id']) }}">
+    <form class="reserve-card" id="seatReserveForm" method="POST" action="{{ route('seat.store', $trip['id']) }}">
         @csrf
 
         @if($errors->any())
@@ -72,6 +72,80 @@
 
             <p class="cargo-helper-note">@include('partials.icon', ['name' => 'shield']) Declaring cargo beforehand helps crew balance vessel load safely.</p>
         </div>
+
+        @if(!empty($seatMap) && count($seatMap['all'] ?? []) > 0)
+        <div class="reserve-seat-section wide" id="passengerSeatPicker" data-seat-picker>
+            <div class="reserve-seat-head">
+                <div class="reserve-col-head" style="margin-bottom: 0;">
+                    <span class="section-icon-badge">@include('partials.icon', ['name' => 'armchair'])</span>
+                    <div>
+                        <span class="step-kicker">Step 3 · Required</span>
+                        <h2>Select Preferred Seat(s)</h2>
+                        <p class="hint">Click available seat number buttons below to choose your preferred seat(s) on {{ $trip['lantsa'] }}.</p>
+                    </div>
+                </div>
+                <div class="seat-selection-status">
+                    <span class="seats-left-pill" id="seatSelectionCount">Selected: 0 / {{ old('passengers', 1) }}</span>
+                    <span class="seat-selected-list" id="seatSelectedList">None selected</span>
+                </div>
+            </div>
+
+            <input type="hidden" id="selectedSeatsInput" name="seat_number" value="{{ old('seat_number', '') }}">
+            <span class="field-error" id="seatPickerError">@error('seat_number'){{ $message }}@enderror</span>
+
+            <div class="seat-picker-legend">
+                <span><i class="seat-dot available"></i> Available ({{ count($seatMap['available'] ?? []) }})</span>
+                <span><i class="seat-dot selected"></i> Your Choice</span>
+                <span><i class="seat-dot occupied"></i> Occupied ({{ count($seatMap['occupied'] ?? []) }})</span>
+            </div>
+
+            <div class="seat-picker-hull">
+                <div class="seat-picker-side">
+                    <p class="seat-picker-side-title">Left Side</p>
+                    <div class="seat-picker-grid" style="grid-template-columns: repeat({{ max(1, (int) ($seatMap['left_cols'] ?? 4)) }}, minmax(46px, 1fr));">
+                        @foreach($seatMap['left'] as $row)
+                            @foreach($row as $seatCode)
+                                @php $isOcc = isset($seatMap['occupied'][$seatCode]); @endphp
+                                <button
+                                    type="button"
+                                    class="seat-btn {{ $isOcc ? 'is-occupied' : 'is-available' }}"
+                                    data-seat-code="{{ $seatCode }}"
+                                    aria-pressed="false"
+                                    @disabled($isOcc)
+                                    title="{{ $isOcc ? $seatCode.' — Occupied' : 'Select seat '.$seatCode }}"
+                                >
+                                    <strong>{{ $seatCode }}</strong>
+                                </button>
+                            @endforeach
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="seat-picker-aisle" aria-hidden="true"><span>AISLE</span></div>
+
+                <div class="seat-picker-side">
+                    <p class="seat-picker-side-title">Right Side</p>
+                    <div class="seat-picker-grid" style="grid-template-columns: repeat({{ max(1, (int) ($seatMap['right_cols'] ?? 4)) }}, minmax(46px, 1fr));">
+                        @foreach($seatMap['right'] as $row)
+                            @foreach($row as $seatCode)
+                                @php $isOcc = isset($seatMap['occupied'][$seatCode]); @endphp
+                                <button
+                                    type="button"
+                                    class="seat-btn {{ $isOcc ? 'is-occupied' : 'is-available' }}"
+                                    data-seat-code="{{ $seatCode }}"
+                                    aria-pressed="false"
+                                    @disabled($isOcc)
+                                    title="{{ $isOcc ? $seatCode.' — Occupied' : 'Select seat '.$seatCode }}"
+                                >
+                                    <strong>{{ $seatCode }}</strong>
+                                </button>
+                            @endforeach
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
 
         <div class="reserve-footer">
             <div class="summary-meta">

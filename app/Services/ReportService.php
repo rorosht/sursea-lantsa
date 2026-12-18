@@ -23,17 +23,33 @@ class ReportService
         return in_array($normalized, ['daily', 'weekly', 'monthly'], true) ? $normalized : 'daily';
     }
 
+    public static function normalizeDate(?string $date): string
+    {
+        $trimmed = trim((string) $date);
+        if ($trimmed !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            try {
+                return Carbon::createFromFormat('Y-m-d', $trimmed)->format('Y-m-d');
+            } catch (\Throwable) {
+                // fall back to today
+            }
+        }
+
+        return Carbon::now()->format('Y-m-d');
+    }
+
     /**
-     * @return array{period: string, label: string, range_label: string, start: Carbon, end: Carbon}
+     * @return array{period: string, date: string, label: string, range_label: string, start: Carbon, end: Carbon}
      */
-    public static function periodRange(string $period): array
+    public static function periodRange(string $period, ?string $anchorDate = null): array
     {
         $period = self::normalizePeriod($period);
-        $now = Carbon::now();
+        $normalizedDate = self::normalizeDate($anchorDate);
+        $now = Carbon::createFromFormat('Y-m-d', $normalizedDate)->startOfDay();
 
         return match ($period) {
             'weekly' => [
                 'period' => 'weekly',
+                'date' => $normalizedDate,
                 'label' => 'Weekly',
                 'range_label' => $now->copy()->startOfWeek()->format('M d').' – '.$now->copy()->endOfWeek()->format('M d, Y'),
                 'start' => $now->copy()->startOfWeek(),
@@ -41,6 +57,7 @@ class ReportService
             ],
             'monthly' => [
                 'period' => 'monthly',
+                'date' => $normalizedDate,
                 'label' => 'Monthly',
                 'range_label' => $now->format('F Y'),
                 'start' => $now->copy()->startOfMonth(),
@@ -48,6 +65,7 @@ class ReportService
             ],
             default => [
                 'period' => 'daily',
+                'date' => $normalizedDate,
                 'label' => 'Daily',
                 'range_label' => $now->format('M d, Y'),
                 'start' => $now->copy()->startOfDay(),
@@ -56,12 +74,13 @@ class ReportService
         };
     }
 
-    public static function emptyBreakdown(?string $period = null): array
+    public static function emptyBreakdown(?string $period = null, ?string $anchorDate = null): array
     {
-        $meta = $period ? self::periodRange($period) : null;
+        $meta = $period ? self::periodRange($period, $anchorDate) : null;
 
         return [
             'period' => $meta['period'] ?? 'daily',
+            'date' => $meta['date'] ?? Carbon::now()->format('Y-m-d'),
             'period_label' => $meta['label'] ?? 'Daily',
             'range_label' => $meta['range_label'] ?? Carbon::now()->format('M d, Y'),
             'trip_rows' => [],
@@ -81,7 +100,7 @@ class ReportService
         ];
     }
 
-    public static function operatorBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null): array
+    public static function operatorBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null, ?string $anchorDate = null): array
     {
         $tripCodeFilter = trim((string) $tripCodeFilter) !== '' ? trim((string) $tripCodeFilter) : null;
 
@@ -104,7 +123,7 @@ class ReportService
             $reportsQuery->where('trip_code', $tripCodeFilter);
         }
 
-        $rangeMeta = $period !== null ? self::periodRange($period) : null;
+        $rangeMeta = $period !== null ? self::periodRange($period, $anchorDate) : null;
         if ($rangeMeta !== null) {
             $bounds = [$rangeMeta['start'], $rangeMeta['end']];
             $allPeriodTripsQuery->whereBetween('created_at', $bounds);
@@ -193,11 +212,12 @@ class ReportService
 
         return [
             'period' => $rangeMeta['period'] ?? 'daily',
+            'date' => $rangeMeta['date'] ?? Carbon::now()->format('Y-m-d'),
             'period_label' => $rangeMeta['label'] ?? 'Daily',
             'range_label' => $rangeMeta['range_label'] ?? Carbon::now()->format('M d, Y'),
             'trip_rows' => $tripRows,
             'lantsa_rows' => self::summarizeByLantsa($tripRows),
-            'trips_list' => self::buildTripsList($allPeriodTripsQuery->get(), $vesselName),
+            'trips_list' => self::buildTripsList($allPeriodTripsQuery->get(), $vesselName, $rangeMeta ? [$rangeMeta['start'], $rangeMeta['end']] : null),
             'trip_count' => $totalTripsCount,
             'completed_trips' => $totals['completed_trips'],
             'total_passengers' => $totals['passengers'],
@@ -215,13 +235,13 @@ class ReportService
     /**
      * Network-wide operations and revenue report for Admin (daily, weekly, or monthly).
      */
-    public static function adminReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null): array
+    public static function adminReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null, ?string $anchorDate = null): array
     {
-        $range = self::periodRange($period);
+        $range = self::periodRange($period, $anchorDate);
         $vesselFilter = trim((string) $vesselFilter) !== '' ? trim((string) $vesselFilter) : null;
         $tripFilter = trim((string) $tripFilter) !== '' ? trim((string) $tripFilter) : null;
 
-        $breakdown = self::operatorBreakdown($vesselFilter, $range['period'], $tripFilter);
+        $breakdown = self::operatorBreakdown($vesselFilter, $range['period'], $tripFilter, $range['date']);
 
         $byOperator = [];
         $byRoute = [];
@@ -284,7 +304,9 @@ class ReportService
             foreach ($row['passenger_records'] ?? [] as $paxRec) {
                 $recordedManifests[] = array_merge($paxRec, [
                     'trip_code' => $row['code'],
+                    'date' => $row['date'] ?? $range['range_label'],
                     'lantsa' => $row['lantsa'],
+                    'operator' => $row['operator'] ?? 'Operator',
                     'route' => $row['route'],
                     'departure' => $row['departure'],
                 ]);
@@ -292,7 +314,9 @@ class ReportService
             foreach ($row['cargo_records'] ?? [] as $cargoRec) {
                 $recordedCargos[] = array_merge($cargoRec, [
                     'trip_code' => $row['code'],
+                    'date' => $row['date'] ?? $range['range_label'],
                     'lantsa' => $row['lantsa'],
+                    'operator' => $row['operator'] ?? 'Operator',
                     'route' => $row['route'],
                     'departure' => $row['departure'],
                 ]);
@@ -316,6 +340,7 @@ class ReportService
 
         return [
             'period' => $range['period'],
+            'date' => $range['date'],
             'period_label' => $range['label'],
             'range_label' => $range['range_label'],
             'vessel_filter' => $vesselFilter,
@@ -601,7 +626,7 @@ class ReportService
     /**
      * @return array<int, array<string, mixed>>
      */
-    private static function buildTripsList(Collection $allPeriodTrips, ?string $vesselName): array
+    private static function buildTripsList(Collection $allPeriodTrips, ?string $vesselName, ?array $bounds = null): array
     {
         $tripsList = [];
         $seenTripCodes = [];
@@ -613,6 +638,7 @@ class ReportService
                 'lantsa' => $t->lantsa,
                 'route' => TripLifecycleService::normalizeRouteLabel($t->route),
                 'departure' => $t->departure,
+                'date' => $t->date ?: ($t->created_at ? $t->created_at->format('M d, Y') : ''),
                 'status' => $t->op_status ?: $t->status,
             ];
         }
@@ -620,6 +646,14 @@ class ReportService
         $extraReportsQuery = TripReport::latest('arrived_at');
         if ($vesselName) {
             $extraReportsQuery->forVessel($vesselName);
+        }
+        if ($bounds !== null) {
+            $extraReportsQuery->where(function ($query) use ($bounds): void {
+                $query->whereBetween('arrived_at', $bounds)
+                    ->orWhere(function ($sub) use ($bounds): void {
+                        $sub->whereNull('arrived_at')->whereBetween('created_at', $bounds);
+                    });
+            });
         }
 
         foreach ($extraReportsQuery->get() as $r) {
@@ -631,6 +665,7 @@ class ReportService
                 'lantsa' => $r->lantsa,
                 'route' => TripLifecycleService::normalizeRouteLabel($r->route),
                 'departure' => $r->departure,
+                'date' => $r->date ?: ($r->arrived_at ? $r->arrived_at->format('M d, Y') : ''),
                 'status' => $r->status ?: 'Arrived',
             ];
         }

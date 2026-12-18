@@ -8,11 +8,23 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Passenger manifest</h1>
-        <p class="subtitle">The official passenger and baggage/cargo manifest of {{ session('user.lantsa', 'your vessel') }} across today’s crossings.</p>
+        <p class="subtitle">The official passenger and baggage/cargo manifest of {{ session('user.lantsa', 'your vessel') }}@if(session('user.business')) ({{ session('user.business') }})@endif across today’s crossings.</p>
     </div>
-    <a href="{{ route('operator.manifest.export') }}" class="btn btn-blue">
-        Export manifest @include('partials.icon', ['name' => 'download'])
-    </a>
+    <div class="head-filters">
+        <div class="lantsa-select">
+            @include('partials.icon', ['name' => 'ship'])
+            <div>
+                <small>VESSEL &amp; BUSINESS</small>
+                <strong>{{ session('user.lantsa', 'Assigned Vessel') }}</strong>
+                @if(session('user.business'))
+                    <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+                @endif
+            </div>
+        </div>
+        <a href="{{ route('operator.manifest.export') }}" class="btn btn-blue">
+            Export manifest @include('partials.icon', ['name' => 'download'])
+        </a>
+    </div>
 </div>
 
 @php
@@ -78,7 +90,8 @@
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
-                    <th>Route</th>
+                    <th>Vessel / Business</th>
+                    <th>Route &amp; Departure</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Cargo</th>
@@ -98,6 +111,10 @@
                         <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
                             <small class="muted">{{ $row['contact'] }}</small>
+                        </td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $row['lantsa'] ?: session('user.lantsa', '—') }}</strong>
+                            <small class="muted">{{ $row['business'] ?: session('user.business', '') }}</small>
                         </td>
                         <td class="manifest-route-cell">
                             <strong>{{ $row['route'] }}</strong>
@@ -122,6 +139,7 @@
                                     data-ref="{{ $row['ref'] }}"
                                     data-name="{{ $row['name'] }}"
                                     data-passengers="{{ $row['passengers'] }}"
+                                    data-seat="{{ $row['seat_number'] ?? '' }}"
                                     data-cargo="{{ $row['cargo_qty'] }}"
                                     data-route="{{ $row['route'] }}, {{ $row['date'] }}, {{ $row['departure'] }}"
                                     data-lantsa="{{ $row['lantsa'] }}"
@@ -134,7 +152,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="muted">No passengers on the manifest yet.</td>
+                        <td colspan="9" class="muted">No passengers on the manifest yet.</td>
                     </tr>
                 @endforelse
             </tbody>

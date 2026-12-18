@@ -8,7 +8,17 @@
     <div>
         <p class="eyebrow">OPERATOR OVERVIEW</p>
         <h1>Passenger &amp; ticket check-in</h1>
-        <p class="subtitle">Scan QR tickets for Passengers, Waiting List Passengers, and Cargo before boarding {{ session('user.lantsa', 'your vessel') }}.</p>
+        <p class="subtitle">Scan QR tickets for Passengers, Waiting List Passengers, and Cargo before boarding {{ session('user.lantsa', 'your vessel') }}@if(session('user.business')) ({{ session('user.business') }})@endif.</p>
+    </div>
+    <div class="lantsa-select">
+        @include('partials.icon', ['name' => 'ship'])
+        <div>
+            <small>VESSEL &amp; BUSINESS</small>
+            <strong>{{ session('user.lantsa', 'Assigned Vessel') }}</strong>
+            @if(session('user.business'))
+                <small style="display:block;text-transform:none;letter-spacing:0;color:var(--muted);">{{ session('user.business') }}</small>
+            @endif
+        </div>
     </div>
 </div>
 
@@ -82,7 +92,8 @@
                     <th>Position</th>
                     <th>Reference</th>
                     <th>Passenger</th>
-                    <th>Route</th>
+                    <th>Vessel / Business</th>
+                    <th>Route &amp; Departure</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Amount</th>
                     <th>Seat #</th>
@@ -104,24 +115,21 @@
                             <strong>{{ $row['name'] }}</strong>
                             <small class="muted">{{ $row['contact'] }}</small>
                         </td>
-                        <td class="manifest-route-cell">{{ $row['route'] }}</td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $row['lantsa'] ?: session('user.lantsa', '—') }}</strong>
+                            <small class="muted">{{ $row['business'] ?: session('user.business', '') }}</small>
+                        </td>
+                        <td class="manifest-route-cell">
+                            <strong>{{ $row['route'] }}</strong>
+                            @if(!empty($row['departure']) || !empty($row['date']))
+                                <br><small class="muted">{{ $row['departure'] ?? '—' }}@if(!empty($row['date'])) · {{ $row['date'] }}@endif</small>
+                            @endif
+                        </td>
                         <td class="manifest-num-cell"><strong>{{ $row['passengers'] }}</strong></td>
                         <td class="nowrap"><strong>₱{{ number_format((float) ($row['total'] ?? 0)) }}</strong></td>
                         <td class="nowrap">
-                            @if($row['status'] !== 'Cancelled')
-                                <form method="POST" action="{{ route('operator.seats.assign') }}" class="inline-action-form">
-                                    @csrf
-                                    <input type="hidden" name="ref" value="{{ $row['ref'] }}">
-                                    <select name="seat_number" class="input-select compact-select seat-select" aria-label="Assign seat" onchange="this.form.submit()">
-                                        <option value="">None</option>
-                                        @if(!empty($row['seat_number']))
-                                            <option value="{{ $row['seat_number'] }}" selected>{{ $row['seat_number'] }}</option>
-                                        @endif
-                                        @foreach($availableSeats as $seatOpt)
-                                            <option value="{{ $seatOpt }}">{{ $seatOpt }}</option>
-                                        @endforeach
-                                    </select>
-                                </form>
+                            @if($row['status'] !== 'Cancelled' && !empty($row['seat_number']))
+                                <span class="badge teal">{{ $row['seat_number'] }}</span>
                             @else
                                 <span class="muted">—</span>
                             @endif
@@ -150,6 +158,7 @@
                                     data-ref="{{ $row['ref'] }}"
                                     data-name="{{ $row['name'] }}"
                                     data-passengers="{{ $row['passengers'] }}"
+                                    data-seat="{{ $row['seat_number'] ?? '' }}"
                                     data-cargo="{{ $row['cargo_qty'] }}"
                                     data-route="{{ $row['route'] }}, {{ $row['date'] }}, {{ $row['departure'] }}"
                                     data-lantsa="{{ $row['lantsa'] }}"
@@ -169,7 +178,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10" class="muted">No reservations to verify yet.</td>
+                        <td colspan="11" class="muted">No reservations to verify yet.</td>
                     </tr>
                 @endforelse
             </tbody>

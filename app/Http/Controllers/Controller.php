@@ -633,9 +633,9 @@ abstract class Controller
     public static function cargoRecords(?string $vesselFilter = null, ?string $tripCodeFilter = null): array { return PortalDataService::cargoRecords($vesselFilter, $tripCodeFilter); }
     public static function tripSeatMap(?Trip $trip): ?array { return PortalDataService::tripSeatMap($trip); }
     public static function normalizeReportPeriod(?string $period): string { return PortalDataService::normalizeReportPeriod($period); }
-    public static function emptyRevenueBreakdown(?string $period = null): array { return PortalDataService::emptyRevenueBreakdown($period); }
-    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null): array { return PortalDataService::operatorTripRevenueBreakdown($vesselName, $period, $tripCodeFilter); }
-    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null): array { return PortalDataService::adminOperationsReport($period, $vesselFilter, $tripFilter); }
+    public static function emptyRevenueBreakdown(?string $period = null, ?string $anchorDate = null): array { return PortalDataService::emptyRevenueBreakdown($period, $anchorDate); }
+    public static function operatorTripRevenueBreakdown(?string $vesselName = null, ?string $period = null, ?string $tripCodeFilter = null, ?string $anchorDate = null): array { return PortalDataService::operatorTripRevenueBreakdown($vesselName, $period, $tripCodeFilter, $anchorDate); }
+    public static function adminOperationsReport(string $period = 'daily', ?string $vesselFilter = null, ?string $tripFilter = null, ?string $anchorDate = null): array { return PortalDataService::adminOperationsReport($period, $vesselFilter, $tripFilter, $anchorDate); }
     public static function operatorActivityLogs(?int $userId = null, ?string $vesselName = null, int $limit = 100): array { return PortalDataService::operatorActivityLogs($userId, $vesselName, $limit); }
     public static function adminAuditLogs(int $limit = 100): array { return PortalDataService::adminAuditLogs($limit); }
 }

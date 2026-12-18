@@ -195,8 +195,8 @@
                 <tr>
                     <th>Reference</th>
                     <th>Passenger</th>
-                    <th>Route</th>
-                    <th>Lantsa</th>
+                    <th>Route &amp; Departure</th>
+                    <th>Vessel &amp; Business</th>
                     <th class="manifest-num-cell">Passengers</th>
                     <th>Cargo</th>
                     <th>Status</th>
@@ -206,7 +206,12 @@
             <tbody>
                 @forelse($manifests as $row)
                     <tr>
-                        <td class="manifest-ref-cell"><strong>{{ $row['ref'] }}</strong></td>
+                        <td class="manifest-ref-cell">
+                            <strong>{{ $row['ref'] }}</strong>
+                            @if(!empty($row['seat_number']))
+                                <br><span class="badge teal">Seat {{ $row['seat_number'] }}</span>
+                            @endif
+                        </td>
                         <td class="manifest-party-cell">
                             <strong>{{ $row['name'] }}</strong>
                             <small class="muted">{{ $row['contact'] }}</small>
@@ -216,7 +221,12 @@
                             <br>
                             <small class="muted">{{ $row['departure'] }} · {{ $row['date'] }}</small>
                         </td>
-                        <td>{{ $row['lantsa'] }}</td>
+                        <td class="manifest-party-cell">
+                            <strong>{{ $row['lantsa'] }}</strong>
+                            @if(!empty($row['business']))
+                                <small class="muted">{{ $row['business'] }}</small>
+                            @endif
+                        </td>
                         <td class="manifest-num-cell">
                             <strong>{{ $row['passengers'] }}</strong>
                             <br><small class="muted">₱{{ $row['total'] }}</small>
@@ -250,6 +260,7 @@
                                     data-ref="{{ $row['ref'] }}"
                                     data-name="{{ $row['name'] }}"
                                     data-passengers="{{ $row['passengers'] }}"
+                                    data-seat="{{ $row['seat_number'] ?? '' }}"
                                     data-cargo="{{ $row['cargo_qty'] }}"
                                     data-route="{{ $row['route'] }}, {{ $row['date'] }}, {{ $row['departure'] }}"
                                     data-lantsa="{{ $row['lantsa'] }}"
